@@ -17,20 +17,20 @@ class InstallLifecycleTests(unittest.TestCase):
 
     def test_default_install_is_valid_and_has_tested_version(self):
         self.assertIn('while [ "$#" -gt 0 ]; do', self.source)
-        self.assertIn('readonly DEFAULT_MEDIAMTX_VERSION="1.21.3"', self.source)
+        self.assertIn('readonly DEFAULT_MEDIAMTX_VERSION="1.22.1"', self.source)
         self.assertIn('readonly MINIMUM_MEDIAMTX_VERSION="1.21.0"', self.source)
         self.assertIn('MEDIAMTX_VERSION="$DEFAULT_MEDIAMTX_VERSION"', self.source)
         self.assertNotIn("--app-only", self.source)
 
-    def test_fresh_configuration_step_handles_the_v1_21_3_layout(self):
-        """Run the installer's config step offline on the v1.21.3 key layout."""
+    def test_fresh_configuration_step_handles_the_official_layout(self):
+        """Run the installer's config step offline on the v1.21.3/v1.22.1 key layout."""
         lines = self.source.splitlines()
         start = next(index for index, line in enumerate(lines)
                      if "konnte nicht sicher automatisch ergänzt werden" in line)
         end = next(index for index in range(start + 1, len(lines))
                    if lines[index] == "PY")
         script = "\n".join(lines[start + 1:end])
-        # Excerpt of the official v1.21.3 mediamtx.yml: same keys and comments.
+        # Excerpt of the official mediamtx.yml (same keys in v1.21.3 and v1.22.1).
         official = (
             "api: false\napiAddress: :9997\napiEncryption: false\n"
             "rtsp: true # RTSP server\nwebrtc: true\nwebrtcAddress: :8889\n"

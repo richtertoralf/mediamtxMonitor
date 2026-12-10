@@ -6,10 +6,11 @@ Control API liest und wie er sie je Protokoll auswertet und darstellt.
 ## Unterstützte Versionen
 
 Der Monitor unterstützt MediaMTX ab v1.21.0; Neuinstallationen erhalten
-v1.21.3. Grundlage ist die offizielle
-[Control-API-Definition für v1.21.3](https://github.com/bluenviron/mediamtx/blob/v1.21.3/api/openapi.yaml).
-Alle gelesenen Felder existieren seit v1.21.0, außer den in v1.21.3 ergänzten
-`expiresAt` und `duration`; fehlen sie, entfallen ihre Anzeigen.
+v1.22.1. Grundlage ist die offizielle
+[Control-API-Definition für v1.22.1](https://github.com/bluenviron/mediamtx/blob/v1.22.1/api/openapi.yaml).
+Alle gelesenen Felder existieren seit v1.21.0, außer den unten genannten aus
+v1.21.3 und v1.22.0; fehlen sie, entfallen ihre Anzeigen oder der Monitor
+verfährt wie bei v1.21. Praktisch geprüft sind v1.21.0 und v1.22.1.
 
 Der Collector fragt `/v3/info` in jedem Erfassungszyklus ab. `version` und
 `started` sind die einzige Quelle für die Servermetadaten und werden
@@ -25,6 +26,22 @@ klar definierte Ableitungen.
 
 ### Versionsabhängigkeiten
 
+Änderungen in MediaMTX v1.22.0 und ihr Umgang im Monitor (v1.22.1 ändert die
+API nicht):
+
+| Änderung | Umgang im Monitor |
+|---|---|
+| `forwardDestCount` je Pfad | bei `0` entfällt die Abfrage der Forward-Ziele; die leere Liste gilt als belegt. Fehlt der Wert, wird wie bisher abgefragt |
+| `readerCount` je Pfad, neue Endpunkte `/v3/paths/readers/list` und `/get`; das eingebettete `readers`-Array ist veraltet, bleibt aber vollständig | das Array wird weiter genutzt; nur wenn es fehlt oder weniger Einträge als `readerCount` hat, liest der Collector die paginierte Liste |
+| `recording` je Pfad: ein Recorder ist aktiv | als `recording` im Snapshot, im Dashboard als Kennzeichen „REC“; kein Nachweis geschriebener Dateien |
+| RTSP-Sessions: `transportProtocol` und `transportProfile` ersetzen die veralteten `transport` und `profile` | neue Namen haben Vorrang, die alten dienen als Rückfall; normalisiert als `transport` und `transport_profile` |
+| `search`-Parameter für Pfadlisten, Endpunkte zum Trennen von RTSP-Verbindungen | nicht genutzt: der Monitor liest alle Pfade und steuert nichts |
+
+`srtMinLatency` (seit v1.21.4) ist eine Konfigurationsgrenze: Die Latenz jeder
+SRT-Verbindung ist das Maximum aus diesem Wert und dem Wunsch des Clients. Der
+Monitor liest sie nicht; die angezeigte SRT-Latenz ist der für die Verbindung
+ausgehandelte Wert (`msReceiveTsbPdDelay` bzw. `msSendTsbPdDelay`).
+
 Änderungen in MediaMTX v1.21.3 und ihr Umgang im Monitor:
 
 | Änderung | Umgang im Monitor |
@@ -36,9 +53,10 @@ klar definierte Ableitungen.
 | MoQ-Versionen `moqt-20` bis `moqt-22` | Version wird unverändert angezeigt |
 | `/v3/config/internal-users/*` | nicht genutzt: Konfigurationsverwaltung, außerhalb des Monitorzwecks |
 
-Keine Änderung entfernt oder ersetzt ein vom Monitor gelesenes Feld. Veraltete
-Felder (`ready`, `tracks`, `bytesReceived`/`bytesSent` außerhalb von SRT,
-`conf` und `protocol` der Forward-Ziele) liest der Monitor nicht.
+Keine Änderung entfernt ein vom Monitor gelesenes Feld. Veraltete Felder
+liest der Monitor nicht (`ready`, `tracks`, `bytesReceived`/`bytesSent`
+außerhalb von SRT, `conf` und `protocol` der Forward-Ziele) oder nur als
+Rückfall für ältere Versionen (`readers`, RTSP-`transport` und `profile`).
 
 ## Datenoberflächen von MediaMTX
 
@@ -68,7 +86,8 @@ erfasst er `inboundBytes`, `outboundBytes` und `inboundFramesInError`; die
 geprüfte Version steht als `mediamtxVersion` im Pfadmodell. `availableTime` und
 `onlineTime` (seit wann verfügbar bzw. online; `null`, solange nicht) sowie
 `confName` (der Konfigurationseintrag, der den Pfad erzeugt hat, etwa ein Regex
-oder `all_others`) werden unverändert übernommen. Das Dashboard zeigt
+oder `all_others`) werden unverändert übernommen, ab v1.22 außerdem
+`recording`; fehlt es, bleibt der Aufnahmestatus unbekannt. Das Dashboard zeigt
 „AKTIV seit …“, beide Zeitpunkte im Tooltip und `confName` nur, wenn er vom
 Pfadnamen abweicht. Für Verbindungen zeigt es `userAgent` für alle Protokolle
 und `expiresAt` als „Session endet: in …“. Alle Texte werden HTML-escaped;
@@ -248,7 +267,11 @@ Collector-Neustart setzt eine neue Baseline ohne künstlichen Wechsel.
 ## Forward-Ziele
 
 Für jeden Pfad fragt der Collector `/v3/paths/forward-dests/list?path=<name>`
-ab, standardmäßig alle `forward_refresh_seconds` (5 s). Der Snapshot enthält
+ab, standardmäßig alle `forward_refresh_seconds` (5 s). Meldet die Pfadliste
+`forwardDestCount` 0 (ab v1.22), entfällt die Abfrage; die leere Liste ist
+dann eine belegte Messung, und ein laufender Übertragungsbeleg endet. Bei
+einem positiven, fehlenden oder ungültigen Wert wird die vollständige Liste
+gelesen; der Zähler ist kein Übertragungsnachweis. Der Snapshot enthält
 `id`, `pos`, `type`, `state`, `outboundBytes` und `created` sowie unter
 `details` die nativen Transportwerte aus `typeSpecific`. Konfiguration
 (`conf`), URLs, `lastError`, Zugangsdaten und die Zieladresse (`remoteAddr`,

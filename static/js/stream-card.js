@@ -253,6 +253,10 @@ export function isForwardSending(destination) {
 
 function renderHeaderBadges(stream) {
   const badges = [];
+  // MediaMTX v1.22+ reports an active recorder; it does not prove written files.
+  if (stream?.recording === true) {
+    badges.push('<span class="stream-badge stream-badge-rec" title="MediaMTX meldet einen aktiven Recorder für diesen Pfad">REC</span>');
+  }
   const sending = (stream?.forwardDestinations || []).filter(isForwardSending);
   if (sending.length) {
     const targets = sending.map(item => String(item?.type || "forward").toUpperCase()).join(", ");

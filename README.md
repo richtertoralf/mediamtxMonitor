@@ -28,6 +28,7 @@ German.
   10 s / 60 s event windows, deepest for SRT.
 - Forward destinations with a transmission check: MediaMTX state plus growing
   outbound bytes.
+- Recording status per path as reported by MediaMTX 1.22 or newer (REC).
 - Optional low-bandwidth browser preview per stream over WebRTC; MediaMTX
   starts an FFmpeg transcoder only while a preview is open.
 - Host metrics: CPU per core including steal and I/O wait, CPU pressure (PSI),
@@ -37,7 +38,7 @@ German.
 
 ## Supported MediaMTX versions and protocols
 
-MediaMTX **v1.21.0 or newer** is required; a fresh installation gets v1.21.3.
+MediaMTX **v1.21.0 or newer** is required; a fresh installation gets v1.22.1.
 The collector checks the running version through `/v3/info` and rejects older
 or unknown versions.
 

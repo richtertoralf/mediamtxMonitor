@@ -188,6 +188,9 @@ CONTRACT_VERSION = 1
 # A measured section stays valid for this many of its refresh intervals.
 VALIDITY_INTERVALS = 3
 FORWARD_LIST_ENDPOINT = "/v3/paths/forward-dests/list"
+# Since MediaMTX v1.22 the path list carries counts and the readers have a
+# paginated endpoint of their own; the embedded array stays for compatibility.
+READER_LIST_ENDPOINT = "/v3/paths/readers/list"
 
 
 @dataclass
@@ -584,6 +587,15 @@ def _enrich_rtmp_lifecycle(
     known_roles.update(current_roles)
 
 
+def native_count(path: Dict[str, Any], field: str) -> Optional[int]:
+    """Return a count MediaMTX reports for a path, or None if missing or invalid.
+
+    Counts exist since MediaMTX v1.22; an unknown count is never zero.
+    """
+    value = path.get(field)
+    return value if type(value) is int and value >= 0 else None
+
+
 def _forward_window_seconds() -> float:
     return VALIDITY_INTERVALS * COLLECTOR_CFG["forward_refresh_seconds"]
 
@@ -598,12 +610,17 @@ def _refresh_forward_destinations(
     A failed query leaves the path without destinations and marks it failed,
     so consumers can tell it from an authoritatively empty list. Its
     transmission state is kept for the comparison after the next success.
+    A path whose current path entry reports ``forwardDestCount`` 0 is not
+    queried: its list is authoritatively empty and its state ends.
     """
     destinations_by_path: Dict[str, list[Dict[str, Any]]] = {}
     failed: set[str] = set()
     transmissions: Dict[tuple[str, str], TransmissionState] = {}
     for path in paths:
         name = str(path.get("name", ""))
+        if native_count(path, "forwardDestCount") == 0:
+            destinations_by_path[name] = []
+            continue
         try:
             raw = fetch_items(
                 FORWARD_LIST_ENDPOINT, params={"path": name}, required=True
@@ -813,6 +830,26 @@ def collect_and_store() -> Dict[str, float]:
             for prefix in IGNORE_PATH_PREFIXES
         )
     ]
+    detail_failures: set[str] = set()
+    for path in visible_paths:
+        reader_count = native_count(path, "readerCount")
+        readers = path.get("readers")
+        if not reader_count or (
+            isinstance(readers, list) and len(readers) >= reader_count
+        ):
+            continue
+        # The deprecated embedded array is missing or incomplete; a failed
+        # replacement query keeps what the path list delivered.
+        reader_failures: set[str] = set()
+        listed = cycle_fetch_items(
+            READER_LIST_ENDPOINT,
+            {"path": str(path.get("name", ""))},
+            failures=reader_failures,
+        )
+        if reader_failures:
+            detail_failures |= reader_failures
+        else:
+            path["readers"] = listed
     active_types = {
         connection.get("type")
         for path in visible_paths
@@ -822,7 +859,6 @@ def collect_and_store() -> Dict[str, float]:
         ]
         if connection.get("type") in DETAIL_ENDPOINTS
     }
-    detail_failures: set[str] = set()
     details = index_details({
         obj_type: cycle_fetch_items(
             DETAIL_ENDPOINTS[obj_type], failures=detail_failures

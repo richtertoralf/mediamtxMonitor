@@ -245,6 +245,10 @@ body {
   border: 1px solid var(--status-critical);
 }
 
+.stream-badge-rec {
+  border: 1px solid currentColor;
+}
+
 .forward-block-warn .forward-state {
   color: var(--status-critical);
 }
