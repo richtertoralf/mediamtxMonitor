@@ -189,8 +189,39 @@ tauscht es Programmcode, venv, `VERSION`, `REVISION`, Uninstaller,
 Installationsmarke und die drei Monitor-Units aus und startet nur die Monitor-Dienste neu, die vorher liefen; gestoppte
 Dienste und der Autostart bleiben unverändert. Schlägt der Austausch oder ein
 Neustart fehl, stellt es den vorherigen Stand und die Dienstzustände wieder
-her. Die CLI wird erst nach Erfolg ersetzt. MediaMTX, die `mediamtx.yml`,
-das Redis-Paket und die Redis-Daten fasst es nicht an.
+her. Die CLI wird erst nach Erfolg ersetzt. MediaMTX und die `mediamtx.yml`
+fasst es nicht an.
+
+### Paketpflege beim Upgrade
+
+Danach pflegt `sudo mediamtx-monitor --upgrade` die Pakete, die der Monitor
+zur Laufzeit und fürs Upgrade braucht, auch wenn sich der Monitor selbst nicht
+geändert hat: `redis-server`, `python3`, `python3-venv`, `ffmpeg` (Vorschau),
+`rsync` und `ca-certificates`. Es führt `apt-get update` und
+`apt-get install --only-upgrade` für genau diese Pakete aus: Nicht
+installierte Pakete werden nicht nachinstalliert, aktuelle bleiben
+unverändert, ein allgemeines Systemupgrade findet nicht statt. Geänderte
+Konfigurationsdateien, etwa die Redis-Konfiguration, und die Redis-Daten
+bleiben erhalten. Vorher erscheint dieser Hinweis:
+
+```text
+Note: an update of redis-server restarts Redis; Redis and the applications
+using it, including this monitor, can be interrupted briefly.
+```
+
+Den Zeitpunkt bestimmt der Betreiber mit dem Aufruf. Das Upgrade startet
+selbst nichts neu; den Neustart von Redis löst bei einer neuen Version das
+Paket aus. Weitere Neustarts nach Paketupdates, etwa durch `needrestart`,
+folgen der Einstellung des Systems. Die Monitor-Dienste verbinden sich danach
+von selbst neu. Eine nicht erreichbare Paketquelle gilt als Fehler, weil sie
+das fällige Update enthalten kann.
+Anschließend prüft das Upgrade wie `mediamtx-monitor --status`, ob Redis
+erreichbar ist und kein Monitor-Dienst ausgefallen ist, und wartet dafür bis
+zu 30 s. Schlägt die Paketpflege oder diese Prüfung fehl, endet es mit einer
+Fehlermeldung und ohne Erfolgsmeldung; ein schon ausgetauschtes Monitor-Programm
+bleibt installiert. Ein extern angebundener Redis-Server (`redis.host`) wird
+nicht verwaltet; die Prüfung fragt ihn nur ab. MediaMTX aktualisiert weiterhin
+nur `sudo mediamtx --upgrade`.
 
 Die `collector.yaml` gehört dem Betreiber und bleibt beim Upgrade unverändert,
 so wie ein MediaMTX-Upgrade die lokale `mediamtx.yml` nicht durch die Vorlage
@@ -369,7 +400,7 @@ Bekannte Grenzen:
 | `install.sh`, Reuse | ändert `mediamtx.yml` nicht; legt `collector.yaml` an |
 | `install.sh` bei vorhandener Monitor-Installation | bricht ab, ohne etwas zu überschreiben |
 | `install.sh` nach `--uninstall` ohne `--purge` | übernimmt `collector.yaml` und Dienstkonto unverändert ([Deinstallation](#deinstallation)) |
-| Redis | `install.sh` installiert bzw. aktualisiert `redis-server` per apt und aktiviert den Dienst; die Redis-Konfiguration bleibt unverändert. `mediamtx-monitor --upgrade` führt kein apt aus |
+| Redis | `install.sh` installiert bzw. aktualisiert `redis-server` per apt und aktiviert den Dienst; `mediamtx-monitor --upgrade` aktualisiert das installierte Paket ([Paketpflege](#paketpflege-beim-upgrade)); die Redis-Konfiguration bleibt unverändert |
 | `sudo mediamtx-monitor --upgrade` | `collector.yaml` bleibt unverändert; die neue Version prüft sie vorher und bricht ab, wenn sie nicht passt |
 | `sudo mediamtx-monitor --uninstall` | entfernt Programm, venv, Monitor-Units und Kommando; `collector.yaml` und Dienstkonto bleiben |
 | `… --uninstall --purge` | entfernt zusätzlich `collector.yaml`, die JSON-Kopien, die Installationsmarke und das vom Installer angelegte Dienstkonto |

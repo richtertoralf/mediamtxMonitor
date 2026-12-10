@@ -114,10 +114,14 @@ ports: [docs/INSTALLATION.md](docs/INSTALLATION.md).
 | MediaMTX | `mediamtx --version` | `sudo mediamtx --upgrade` (MediaMTX's own command), then restart MediaMTX |
 | MediaMTX Monitor | `mediamtx-monitor --version` | `sudo mediamtx-monitor --upgrade` |
 
-The monitor upgrade installs the current state of `main` when version or
-commit differ, builds it next to the installation, verifies it and rolls back
-on failure. It keeps your configuration and never touches MediaMTX, its
-configuration or Redis data. You decide when to upgrade.
+The monitor upgrade installs the current state of its branch (usually
+`main`) when version or commit differ, builds it next to the installation,
+verifies it and rolls back on failure. It then upgrades the installed packages
+the monitor needs, including `redis-server` (a package update may briefly
+restart Redis), and reports success only if Redis is reachable and the
+monitor services work afterwards. It keeps your configuration and never
+touches MediaMTX, its configuration or Redis data. You decide when to
+upgrade.
 [Version and upgrade](docs/INSTALLATION.md#version-und-upgrade).
 
 ## Configuration
