@@ -50,6 +50,13 @@ for (const [selector, colour] of [[".fault-error", "status-critical"], [".fault-
 }
 assert.match(rule(".fault-block"), /border: var\(--rp-line-w\) solid currentColor/);
 
+// System overview (#68): key/value pairs, the value right beside a narrow label;
+// at most four columns, the per-core row across the full width.
+assert.match(rule(".kv-grid"), /repeat\(auto-fill, minmax\(max\(260px, calc\(\(100% - 3 \* var\(--rp-s5\)\) \/ 4\)\), 1fr\)\)/);
+assert.match(rule(".kv"), /grid-template-columns: 11\.5em minmax\(0, 1fr\)/);
+assert.match(rule(".kv-wide"), /grid-column: 1 \/ -1/);
+assert.doesNotMatch(rule(".systeminfo dd"), /text-align: right/);
+
 // No pulsing or other animation; content uses the full width.
 assert.doesNotMatch(css, /@keyframes|animation:/);
 assert.doesNotMatch(css, /1500px/);
