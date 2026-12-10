@@ -36,6 +36,16 @@ Live verfolgen:
 sudo journalctl -u mediamtx-collector -f
 ```
 
+Der Collector protokolliert Zustandswechsel, nicht jeden Erfassungszyklus:
+`Pfad <name> bereit (Quelle <typ>)` und `Pfad <name> nicht mehr bereit`
+(bereit heißt: MediaMTX meldet `available` und `online`; nach einem Start
+einmal für alle laufenden Pfade), eine Warnung, wenn länger als die Gültigkeit
+eines Snapshots (drei Erfassungsintervalle) keiner geschrieben wurde, und
+`Snapshot wieder aktuell nach … s` mit der Dauer der Lücke. Während MediaMTX
+nicht erreichbar ist, bleibt der Pfadzustand unbekannt; die Wechsel erscheinen
+mit der ersten erfolgreichen Abfrage. Fehlgeschlagene Abfragen erscheinen
+zusätzlich als Warnung.
+
 ## Offene Ports
 
 ```bash
@@ -104,6 +114,20 @@ Für die Diagnose sind drei Fälle zu unterscheiden:
 Bei einer leeren oder unerwartet unveränderten Anzeige deshalb immer
 `collected_at` beziehungsweise das im Dashboard angezeigte Datenalter gemeinsam
 mit den Collector-Logs und der Erreichbarkeit der Control API prüfen.
+
+Das Kopfband des Dashboards zeigt, wo eine Störung liegt:
+
+| Anzeige rechts im Kopfband | Bedeutung |
+|---|---|
+| `Datenalter: … s`, neutral | frischer Stand |
+| `keine aktuellen Daten · Datenalter: … s`, bernstein | Server liefert nur einen alten Stand: Collector, MediaMTX oder Redis prüfen |
+| `Verbindung zum Monitor unterbrochen seit …`, rot | Browser erreicht den Monitor nicht: Netz zum Monitor oder `mediamtx-api` prüfen |
+| `Monitor-API antwortet mit HTTP … seit …`, rot | Monitor erreichbar, liefert aber keine Daten, etwa bei einem Redis-Ausfall |
+
+In den drei gestörten Fällen sind die Streamkarten gedämpft und zeigen kein
+LIVE; die Uhrzeit bleibt die Erfassungszeit des angezeigten Stands. Eine Karte
+mit „KEIN STREAM seit …“ bei frischem Stand bedeutet dagegen: MediaMTX meldet
+den Stream nicht mehr als laufend; der Monitor arbeitet.
 
 Die Felder der Antwort beschreibt [ARCHITECTURE.md](ARCHITECTURE.md#http-api).
 

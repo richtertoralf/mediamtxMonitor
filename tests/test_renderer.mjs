@@ -139,6 +139,7 @@ class FakeCard {
   constructor() {
     this.iframe = new FakeIframe();
     this.toggle = new FakeToggle();
+    this.paused = {hidden: true, textContent: ""};
     this.innerHTML = "";
     this.panels = new Map(
       [".stream-header", ".stream-left", ".stream-center", ".media-summary", ".stream-right"]
@@ -149,6 +150,7 @@ class FakeCard {
   querySelector(selector) {
     if (selector === ".preview-frame") return this.iframe;
     if (selector === ".preview-toggle") return this.toggle;
+    if (selector === ".preview-paused") return this.paused;
     return this.panels.get(selector) || null;
   }
 }
@@ -249,13 +251,59 @@ assert.equal(lifecycleIframe.srcRemovals, 2);
 updateStreamCard(lifecycleCard, activeStream({name: "camera/backup"}), previewBase);
 assert.equal(lifecycleIframe.srcWrites, 3);
 
-// main.js rendert ausschliesslich die aktiven Streams und raeumt den Rest ab.
-// Die Schleife ist ohne DOM nicht importierbar, deshalb wird ihr Vertrag hier
-// an der Quelle festgehalten.
+// Stream weg (#37): Die Karte zeigt „KEIN STREAM seit“ mit der Erfassungszeit,
+// die angehakte Vorschau ein Pausezeichen statt des letzten Bildes; kehrt der
+// Stream zurück, startet die Vorschau ohne neues Anhaken.
+{
+  const lostAt = Date.UTC(2026, 11, 10, 13, 2, 11) / 1000;
+  const clock = new Date(lostAt * 1000).toLocaleTimeString("de-DE", {hour12: false});
+  const running = activeStream({online: true});
+  const gone = {name: "camera/main", available: false, online: false};
+  const card = renderStreamCard(running, previewBase);
+  assert.match(card.innerHTML, /<div class="preview-paused" hidden><\/div>/);
+  card.toggle.set(true);
+  assert.equal(card.iframe.getAttribute("src"), previewSrc("camera/main"));
+  assert.equal(card.paused.hidden, true);
+
+  updateStreamCard(card, gone, previewBase, {lostSince: lostAt});
+  const header = card.panels.get(".stream-header").innerHTML;
+  assert.match(header, new RegExp(`<div class="stream-status stream-status-lost">\\s*`
+    + `<span class="live-dot"></span>KEIN STREAM seit ${clock} · 0 OUT`
+    + `<button type="button" class="stream-dismiss"[^>]*>Ausblenden</button>`));
+  assert.doesNotMatch(header, /INAKTIV|AKTIV seit/);
+  assert.equal(card.iframe.getAttribute("src"), null);
+  assert.equal(card.paused.hidden, false);
+  assert.equal(card.paused.textContent, `Kein Stream seit ${clock}`);
+
+  updateStreamCard(card, running, previewBase);
+  assert.equal(card.iframe.getAttribute("src"), previewSrc("camera/main"));
+  assert.equal(card.paused.hidden, true);
+  assert.doesNotMatch(card.panels.get(".stream-header").innerHTML, /stream-status-lost|Ausblenden/);
+
+  // Ohne Häkchen gibt es keine Vorschau, also auch kein Pausezeichen.
+  card.toggle.set(false);
+  updateStreamCard(card, gone, previewBase, {lostSince: lostAt});
+  assert.equal(card.paused.hidden, true);
+  assert.equal(card.iframe.getAttribute("src"), null);
+
+  // lostSince gilt nur für einen nicht laufenden Stream.
+  updateStreamCard(card, running, previewBase, {lostSince: lostAt});
+  assert.match(card.panels.get(".stream-header").innerHTML, /<\/span>AKTIV/);
+  assert.match(rendererStyles, /\.preview-paused\[hidden\]\s*\{[^}]*display:\s*none;/s);
+  assert.match(rendererStyles, /\.stream-status-lost\s*\{[^}]*color:\s*var\(--status-warning\);/s);
+}
+
+// Veralteter Stand: gedämpfte Karten und kein LIVE; Browser ohne Verbindung
+// ist im Kopfband kritisch und damit von stale (Warnung) unterscheidbar.
+assert.match(rendererStyles, /\.streams-stale \.tally\s*\{[^}]*display:\s*none;/s);
+assert.match(rendererStyles, /\.streams-stale \.stream-card\s*\{[^}]*opacity:/s);
+assert.match(rendererStyles, /\.topbar-conn\.connection-lost\s*\{[^}]*color:\s*var\(--status-critical\);/s);
+
+// main.js legt Karten nur für laufende Streams an. Was mit Karten eines
+// gestoppten Streams und bei Abruffehlern geschieht, prüft
+// tests/test_dashboard_main.mjs am echten Ablauf.
 assert.match(rendererSource, /const activeStreams = streams\.filter\(isStreamActive\);/);
 assert.match(rendererSource, /for \(const stream of activeStreams\) \{\s*\n\s*seen\.add\(stream\.name\);/);
-assert.match(rendererSource, /if \(!seen\.has\(name\)\) \{\s*\n\s*card\.remove\(\);\s*\n\s*streamCards\.delete\(name\);/);
-assert.match(rendererSource, /noStreams\.style\.display = activeStreams\.length === 0/);
 
 // Sichtbarkeitsvertrag: nur tatsaechlich laufende Pfade sind Streams.
 assert.equal(isStreamActive({available: true, online: true}), true);
@@ -545,7 +593,7 @@ assert.doesNotMatch(staticSource, /<img\b/);
     ],
     hls_muxer: {window_metrics: {protocol_counters: {"60s": {mux_discard: 1}}}},
     forwardDestinations: [
-      {id: "a", type: "rtmp", state: "forwarding", bitrate_mbps: 2.5},
+      {id: "a", type: "rtmp", state: "forwarding", bitrate_mbps: 2.5, transmission: {status: "sending"}},
       {id: "b", type: "srt", state: "error"},
       {id: "c", type: "rtmp", state: "forwarding", bitrate_mbps: 0},
     ],
@@ -558,17 +606,43 @@ assert.doesNotMatch(staticSource, /<img\b/);
   assert.match(html, /stream-badge-warn[^>]*>Discard 60s: 10</);
   assert.match(html, /title="Zustand: error, forwarding"[^>]*>Forward auffällig: 2</);
   assert.match(html, /forward-block forward-block-warn/);
-  // LIVE-Tally nur für die sendende Weiterleitung (forwarding mit Datenrate), im Kopf und im Block.
+  // LIVE-Tally nur für die Weiterleitung mit Übertragungsbeleg, im Kopf und im Block.
   assert.match(html, /class="stream-badge tally" title="Weiterleitung sendet: RTMP">LIVE · 1 Forward</);
   assert.equal((html.match(/<h3>Forward \d <span class="tally">LIVE<\/span><\/h3>/g) || []).length, 1);
 
   const quiet = renderStreamCard({name: "ruhig", available: true, online: true, readers: [],
-    forwardDestinations: [{id: "a", state: "forwarding", bitrate_mbps: 1}]}, "").innerHTML;
+    forwardDestinations: [{id: "a", state: "forwarding", bitrate_mbps: 1, transmission: {status: "sending"}}]}, "").innerHTML;
   assert.doesNotMatch(quiet, /stream-badge-warn/);
   assert.match(quiet, /LIVE · 1 Forward/);
   const noForward = renderStreamCard({name: "still", available: true, online: true, readers: [],
     forwardDestinations: []}, "").innerHTML;
   assert.doesNotMatch(noForward, /stream-badge|tally|LIVE/);
+}
+
+// LIVE genau bei transmission.status "sending" (#52): forwarding mit positiver
+// Datenrate allein ist kein Beleg; Zustand und Datenrate bleiben sichtbar.
+{
+  const {isForwardSending} = await import("../static/js/stream-card.js");
+  const forward = transmission => ({id: "a", type: "srt", connection_type: "srtConn", state: "forwarding",
+    bitrate_mbps: 3.2, outboundBytes: 4096, details: {mbpsSendRate: 3.2},
+    ...(transmission === undefined ? {} : {transmission})});
+  const card = transmission => renderStreamCard({name: "fw", available: true, online: true,
+    readers: [], forwardDestinations: [forward(transmission)]}, "").innerHTML;
+
+  assert.equal(isForwardSending(forward({status: "sending", reason: "bytes_advanced"})), true);
+  const sending = card({status: "sending", reason: "bytes_advanced"});
+  assert.match(sending, /class="stream-badge tally" title="Weiterleitung sendet: SRT">LIVE · 1 Forward</);
+  assert.match(sending, /<h3>Forward 1 <span class="tally">LIVE<\/span><\/h3>/);
+
+  for (const transmission of [{status: "not_sending", reason: "bytes_stalled"},
+    {status: "unknown", reason: "first_sample"}, {status: "unknown", reason: "sample_gap"},
+    {status: "unknown", reason: "counter_reset"}, null, undefined, {}]) {
+    assert.equal(isForwardSending(forward(transmission)), false);
+    const html = card(transmission);
+    assert.doesNotMatch(html, /tally|LIVE/);
+    assert.match(html, /class="forward-state">· forwarding</);
+    assert.match(html, /3\.2/);
+  }
 }
 
 // Aufnahmestatus von MediaMTX ab v1.22: REC nur bei recording === true.

@@ -256,7 +256,27 @@ DOM. Neben normalisierten Feldern wertet es für einzelne Protokolle noch native
 Werte aus `details` aus, berechnet die Beziehung zwischen SRT-RTT und
 TSBPD-Latenz und klassifiziert SRT-Ereignisfenster als `OK`, `WARN`, `CRIT`
 oder `RECENT`; Renderer-Tests sichern diesen Stand ab. Neue, wiederverwendbare
-Metriksemantik gehört ins Backend.
+Metriksemantik gehört ins Backend. Das LIVE-Kennzeichen einer Weiterleitung
+folgt allein dem Übertragungsbeleg `transmission.status` `sending`, den auch
+Redis-Konsumenten lesen.
+
+Das Dashboard fragt die API erst nach Abschluss des vorigen Abrufs erneut ab;
+ein Abruf gilt nach 5 s als gescheitert. Ein Abruffehler ersetzt die Anzeige
+nie durch eine leere Liste. Es unterscheidet drei Zustände, die alle den
+letzten Stand sichtbar lassen:
+
+- **Stream weg:** Ein Stream, für den eine Karte besteht, läuft nicht mehr. Die
+  Karte bleibt mit „KEIN STREAM seit“ und der Erfassungszeit des ersten
+  Snapshots ohne den Stream stehen und zeigt die aktuellen Daten des Pfades
+  (oder keine, wenn MediaMTX ihn nicht mehr listet). Eine angehakte Vorschau
+  zeigt ein Pausezeichen und startet bei Rückkehr des Streams von selbst. Die
+  Karte bleibt, bis der Stream zurückkehrt, der Betrachter sie ausblendet oder
+  die Seite neu geladen wird.
+- **Serverdaten veraltet:** `collected_at` ist älter als 10 s oder fehlt.
+- **Browser ohne Verbindung:** Der Abruf der Monitor-API scheitert; das
+  Kopfband nennt den Beginn der Unterbrechung.
+
+In den beiden letzten Fällen sind die Karten gedämpft und zeigen kein LIVE.
 
 ## Vorschau
 

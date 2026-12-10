@@ -1,0 +1,216 @@
+import assert from "node:assert/strict";
+
+// Ablauf des Dashboards (main.js) mit nachgebildetem DOM, fetch und Timer (#37):
+// Abruffehler leeren die Liste nicht, veraltete Stände sind gekennzeichnet,
+// die Karte eines gestoppten Streams bleibt mit „KEIN STREAM seit“ stehen.
+
+class FakeElement {
+  constructor(tagName = "div") {
+    this.tagName = tagName;
+    this.children = [];
+    this.parent = null;
+    this.className = "";
+    this.textContent = "";
+    this.html = "";
+    this.outerHTML = "";
+    this.hidden = false;
+    this.checked = false;
+    this.style = {};
+    this.dataset = {};
+    this.attributes = new Map();
+    this.listeners = {};
+    this.parts = new Map();
+    const classes = new Set();
+    this.classList = {
+      toggle: (name, force) => (force ? classes.add(name) : classes.delete(name)),
+      contains: name => classes.has(name),
+    };
+  }
+
+  get innerHTML() { return this.html; }
+
+  // Wie im Browser ersetzt neues Markup die bisherigen Kindelemente.
+  set innerHTML(value) {
+    this.html = value;
+    this.children = [];
+  }
+
+  appendChild(child) {
+    child.parent = this;
+    this.children.push(child);
+    return child;
+  }
+
+  remove() {
+    if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this);
+    this.parent = null;
+  }
+
+  setAttribute(name, value) { this.attributes.set(name, String(value)); }
+  getAttribute(name) { return this.attributes.has(name) ? this.attributes.get(name) : null; }
+  removeAttribute(name) { this.attributes.delete(name); }
+  addEventListener(type, listener) { (this.listeners[type] ||= []).push(listener); }
+
+  // Teile einer Karte (Kopf, Spalten, Vorschau) entstehen beim ersten Zugriff.
+  querySelector(selector) {
+    if (!this.parts.has(selector)) this.parts.set(selector, new FakeElement());
+    return this.parts.get(selector);
+  }
+}
+
+const elements = Object.fromEntries(
+  ["streams", "no-streams", "page-title", "topbar-ctx", "topbar-conn", "foot-version", "systeminfo"]
+    .map(id => [id, new FakeElement()]),
+);
+globalThis.document = {
+  title: "",
+  createElement: tagName => new FakeElement(tagName),
+  getElementById: id => elements[id] ?? null,
+};
+globalThis.window = {location: {hostname: "monitor.example"}};
+
+const scheduled = [];
+globalThis.setTimeout = callback => scheduled.push(callback);
+const responses = [];
+globalThis.fetch = async () => {
+  const next = responses.shift();
+  if (next instanceof Error) throw next;
+  return next;
+};
+console.error = () => {};
+
+const flush = () => new Promise(resolve => setImmediate(resolve));
+const ok = data => ({ok: true, status: 200, json: async () => data});
+const failing = status => ({ok: false, status, json: async () => ({})});
+const now = () => Date.now() / 1000;
+const clock = seconds => new Date(seconds * 1000).toLocaleTimeString("de-DE", {hour12: false});
+const running = (name, extra = {}) => ({name, available: true, online: true, readers: [], ...extra});
+const snapshot = (streams, collectedAt = now()) => ({
+  streams, collected_at: collectedAt, streamlist_refresh_ms: 1000, webrtc_base_url: "http://monitor.example:8889",
+});
+
+async function poll(response) {
+  responses.push(response);
+  const next = scheduled.shift();
+  assert.equal(typeof next, "function", "der nächste Abruf ist geplant");
+  next();
+  await flush();
+  await flush();
+}
+
+const container = elements.streams;
+const noStreams = elements["no-streams"];
+const conn = elements["topbar-conn"];
+const connText = () => conn.children[0]?.textContent;
+const cards = () => container.children;
+const cardOf = name => cards().find(card => card.dataset.stream === name);
+const headerOf = name => cardOf(name).querySelector(".stream-header").innerHTML;
+const stale = () => container.classList.contains("streams-stale");
+
+// Start: zwei laufende Streams, frischer Stand.
+const sending = {id: "f1", type: "srt", state: "forwarding", bitrate_mbps: 2, transmission: {status: "sending"}};
+responses.push(ok(snapshot([running("cam/a", {forwardDestinations: [sending]}), running("cam/b")])));
+await import("../static/js/main.js");
+await flush();
+await flush();
+assert.deepEqual(cards().map(card => card.dataset.stream), ["cam/a", "cam/b"]);
+assert.match(cardOf("cam/a").innerHTML, /LIVE · 1 Forward/);
+assert.equal(stale(), false);
+assert.equal(noStreams.style.display, "none");
+assert.equal(conn.className, "topbar-conn data-age-fresh");
+
+// Browser ohne Verbindung: Liste bleibt, als veraltet gekennzeichnet; kein „Keine Streams aktiv“.
+const lastCollected = now();
+await poll(ok(snapshot([running("cam/a", {forwardDestinations: [sending]}), running("cam/b")], lastCollected)));
+const failedAt = now();
+await poll(new TypeError("Failed to fetch"));
+assert.equal(cards().length, 2);
+assert.equal(stale(), true);
+assert.equal(noStreams.style.display, "none");
+assert.equal(conn.className, "topbar-conn connection-lost");
+assert.match(connText(), /^Verbindung zum Monitor unterbrochen seit \d{2}:\d{2}:\d{2}$/);
+assert.ok(connText().endsWith(clock(failedAt)) || connText().endsWith(clock(failedAt + 1)));
+assert.equal(conn.children[1].textContent, clock(lastCollected));
+
+// HTTP-Fehler der API: eigener Text, der Beginn der Unterbrechung bleibt.
+const sinceText = connText().slice(-8);
+await poll(failing(500));
+assert.equal(connText(), `Monitor-API antwortet mit HTTP 500 seit ${sinceText}`);
+assert.equal(cards().length, 2);
+
+// Wieder erreichbar, cam/b fehlt: Karte bleibt mit Erfassungszeit des ersten Stands ohne Stream.
+const lostAt = now();
+await poll(ok(snapshot([running("cam/a")], lostAt)));
+assert.equal(stale(), false);
+assert.equal(conn.className, "topbar-conn data-age-fresh");
+assert.equal(cards().length, 2);
+assert.match(headerOf("cam/b"), new RegExp(`stream-status-lost[\\s\\S]*KEIN STREAM seit ${clock(lostAt)} · 0 OUT`));
+assert.equal(cardOf("cam/b").querySelector(".preview-frame").getAttribute("src"), null);
+
+// Weitere Stände ohne cam/b behalten den ersten Zeitpunkt; ein inaktiver Pfad
+// liefert seine aktuellen Daten.
+await poll(ok(snapshot([running("cam/a"), {name: "cam/b", available: false, online: false,
+  readers: [], forwardDestinations: [{id: "f2", type: "rtmp", state: "idle"}]}], lostAt + 5)));
+assert.match(headerOf("cam/b"), new RegExp(`KEIN STREAM seit ${clock(lostAt)} · 1 OUT`));
+
+// Rückkehr: dieselbe Karte, wieder AKTIV, angehakte Vorschau startet neu.
+const cardB = cardOf("cam/b");
+cardB.querySelector(".preview-toggle").checked = true;
+await poll(ok(snapshot([running("cam/a"), running("cam/b")])));
+assert.equal(cardOf("cam/b"), cardB);
+assert.match(headerOf("cam/b"), /<\/span>AKTIV/);
+assert.equal(cardB.querySelector(".preview-frame").getAttribute("src"),
+  "http://monitor.example:8889/__preview__/cam/b?controls=false&muted=true&autoplay=true&playsInline=true");
+
+// Ausblenden entfernt nur die Karte; kehrt der Stream zurück, entsteht eine neue.
+await poll(ok(snapshot([running("cam/a")])));
+const dismissButton = {closest: selector => (selector === ".stream-card" ? cardB : null)};
+container.listeners.click[0]({target: {closest: selector => (selector === ".stream-dismiss" ? dismissButton : null)}});
+assert.deepEqual(cards().map(card => card.dataset.stream), ["cam/a"]);
+container.listeners.click[0]({target: {closest: () => null}});
+assert.equal(cards().length, 1);
+await poll(ok(snapshot([running("cam/a"), running("cam/b")])));
+assert.notEqual(cardOf("cam/b"), cardB);
+assert.match(headerOf("cam/a"), /<\/span>AKTIV/);
+
+// Server liefert nur einen alten Stand: veraltet, aber kein Verbindungsfehler.
+await poll(ok(snapshot([running("cam/a"), running("cam/b")], now() - 60)));
+assert.equal(stale(), true);
+assert.equal(conn.className, "topbar-conn data-age-stale");
+assert.match(connText(), /^keine aktuellen Daten · Datenalter: 6\d\.\d s$/);
+
+// Leerer frischer Stand: Karten bleiben als verloren, bis sie ausgeblendet sind.
+await poll(ok(snapshot([])));
+assert.equal(cards().length, 2);
+assert.equal(noStreams.style.display, "none");
+for (const card of [...cards()]) {
+  container.listeners.click[0]({target: {closest: selector => (selector === ".stream-dismiss"
+    ? {closest: () => card} : null)}});
+}
+assert.equal(cards().length, 0);
+assert.equal(noStreams.style.display, "block");
+assert.equal(noStreams.textContent, "Keine Streams aktiv.");
+
+// Abruffehler ohne Karten: nicht „Keine Streams aktiv“, sondern kein aktueller Stand.
+await poll(new TypeError("Failed to fetch"));
+assert.equal(noStreams.style.display, "block");
+assert.equal(noStreams.textContent, "Keine aktuellen Streamdaten.");
+assert.equal(conn.className, "topbar-conn connection-lost");
+
+// api.js meldet jeden Abruffehler als MonitorApiError statt als leere Liste.
+{
+  const {fetchStreamsFromApi, MonitorApiError} = await import("../static/js/api.js");
+  const data = {streams: [running("cam/a")], collected_at: 1};
+  assert.deepEqual(await fetchStreamsFromApi(async () => ok(data)), data);
+  let requestOptions;
+  await fetchStreamsFromApi(async (url, options) => { requestOptions = {url, options}; return ok(data); });
+  assert.equal(requestOptions.url, "/api/streams");
+  assert.ok(requestOptions.options.signal, "Abruf hat ein Zeitlimit");
+  for (const [fetchImpl, status] of [
+    [async () => { throw new TypeError("Failed to fetch"); }, null],
+    [async () => failing(503), 503],
+    [async () => ({ok: true, status: 200, json: async () => { throw new SyntaxError("bad json"); }}), 200],
+  ]) {
+    await assert.rejects(fetchStreamsFromApi(fetchImpl), error => error instanceof MonitorApiError && error.status === status);
+  }
+}

@@ -83,6 +83,13 @@ export function formatUntil(value, nowMs = Date.now()) {
   return `in ${Math.floor(seconds / 86400)} d`;
 }
 
+/** Local clock time (HH:MM:SS) of a Unix timestamp in seconds, "–" if unknown. */
+export function formatClock(seconds) {
+  const timestamp = optionalNumber(seconds);
+  if (timestamp == null) return "–";
+  return new Date(timestamp * 1000).toLocaleTimeString("de-DE", {hour12: false});
+}
+
 export function formatDataAge(collectedAt, nowMs = Date.now()) {
   const timestamp = optionalNumber(collectedAt);
   const currentTime = optionalNumber(nowMs);

@@ -79,6 +79,19 @@ renderTopBarConnection(null, now);
 assert.equal(conn.className, "topbar-conn data-age-unknown");
 assert.deepEqual(connTexts(), ["Datenalter unbekannt", "–"]);
 
+// Browser erreicht die Monitor-API nicht: eigener Zustand statt Datenalter;
+// die Uhrzeit bleibt die des zuletzt empfangenen Stands.
+const clockOf = seconds => new Date(seconds * 1000).toLocaleTimeString("de-DE", {hour12: false});
+const failedSince = now / 1000 - 30;
+renderTopBarConnection(now / 1000 - 42, now, {since: failedSince, status: null});
+assert.equal(conn.className, "topbar-conn connection-lost");
+assert.deepEqual(connTexts(), [`Verbindung zum Monitor unterbrochen seit ${clockOf(failedSince)}`, clockOf(now / 1000 - 42)]);
+assert.equal(conn.children[0].attributes["aria-live"], "polite");
+renderTopBarConnection(now / 1000 - 42, now, {since: failedSince, status: 502});
+assert.equal(connTexts()[0], `Monitor-API antwortet mit HTTP 502 seit ${clockOf(failedSince)}`);
+renderTopBarConnection(null, now, {since: failedSince, status: null});
+assert.equal(connTexts()[1], "–");
+
 renderFooterVersion("0.8.8");
 assert.equal(elements["foot-version"].textContent, "MediaMTX Monitor v0.8.8");
 renderFooterVersion(undefined);

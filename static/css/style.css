@@ -109,6 +109,17 @@ body {
 .topbar-conn.data-age-stale { color: var(--status-warning); font-weight: 600; }
 .topbar-conn.data-age-warning::before,
 .topbar-conn.data-age-stale::before { background: var(--status-warning); }
+/* Browser erreicht die Monitor-API nicht: kritisch mit hohlem Punkt, getrennt von stale */
+.topbar-conn.connection-lost { color: var(--status-critical); font-weight: 600; }
+.topbar-conn.connection-lost::before {
+  box-sizing: border-box;
+  background: transparent;
+  border: 2px solid var(--status-critical);
+}
+
+/* Veralteter Stand (Server stale oder Browser ohne Verbindung): gedämpft, ohne LIVE */
+.streams-stale .stream-card { opacity: 0.55; }
+.streams-stale .tally { display: none; }
 
 .topbar-clock {
   color: var(--text-main);
@@ -296,6 +307,56 @@ body {
 
 .stream-status-idle .live-dot {
   background: var(--text-muted);
+}
+
+/* Stream weg, Karte bleibt bis zur Rückkehr: Warnung mit hohlem Punkt */
+.stream-status-lost {
+  color: var(--status-warning);
+}
+
+.stream-status-lost .live-dot {
+  box-sizing: border-box;
+  background: transparent;
+  border: 2px solid currentColor;
+}
+
+.stream-dismiss {
+  margin-left: 0.8em;
+  padding: 0 0.6em;
+  color: var(--text-main);
+  background: var(--rp-panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--rp-radius);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* Vorschau bei fehlendem Stream: Pausezeichen mit Zeitpunkt statt letztem Bild */
+.preview-paused {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  width: 100%;
+  max-width: 520px;
+  aspect-ratio: 16 / 9;
+  margin-inline: auto;
+  color: var(--text-muted);
+  background: var(--rp-panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--rp-radius);
+  font-size: 0.9rem;
+}
+
+.preview-paused::before {
+  content: "❚❚";
+  letter-spacing: -0.1em;
+}
+
+.preview-paused[hidden] {
+  display: none;
 }
 
 .stream-flow {
