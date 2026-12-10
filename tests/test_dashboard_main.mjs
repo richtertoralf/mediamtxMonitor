@@ -60,7 +60,7 @@ class FakeElement {
 
 const elements = Object.fromEntries(
   ["streams", "no-streams", "page-title", "topbar-ctx", "topbar-conn", "foot-version", "systeminfo",
-    "mode-toggle"]
+    "mode-toggle", "fault"]
     .map(id => [id, new FakeElement()]),
 );
 globalThis.document = {
@@ -108,6 +108,7 @@ const cards = () => container.children;
 const cardOf = name => cards().find(card => card.dataset.stream === name);
 const headerOf = name => cardOf(name).querySelector(".stream-header").innerHTML;
 const stale = () => container.classList.contains("streams-stale");
+const fault = elements.fault;
 
 // Start: zwei laufende Streams, frischer Stand.
 const sending = {id: "f1", type: "srt", state: "forwarding", bitrate_mbps: 2, transmission: {status: "sending"}};
@@ -120,6 +121,7 @@ assert.match(cardOf("cam/a").innerHTML, /LIVE · 1 Forward/);
 assert.equal(stale(), false);
 assert.equal(noStreams.style.display, "none");
 assert.equal(conn.className, "topbar-conn data-age-fresh");
+assert.equal(fault.hidden, true);
 
 // Browser ohne Verbindung: Liste bleibt, als veraltet gekennzeichnet; kein „Keine Streams aktiv“.
 const lastCollected = now();
@@ -133,11 +135,18 @@ assert.equal(conn.className, "topbar-conn connection-lost");
 assert.match(connText(), /^Verbindung zum Monitor unterbrochen seit \d{2}:\d{2}:\d{2}$/);
 assert.ok(connText().endsWith(clock(failedAt)) || connText().endsWith(clock(failedAt + 1)));
 assert.equal(conn.children[1].textContent, clock(lastCollected));
+// Störungsblock unter dem Kopfband: Grund, seit wann, angezeigter Stand, Handlung (#66).
+assert.equal(fault.hidden, false);
+assert.equal(fault.className, "fault-block fault-error");
+assert.match(fault.textContent, new RegExp(`^Verbindung zum Monitor unterbrochen seit \\d{2}:\\d{2}:\\d{2}\\. `
+  + `Angezeigt wird der Stand von ${clock(lastCollected)}\\. Netzwerk zum Monitor prüfen`));
 
 // HTTP-Fehler der API: eigener Text, der Beginn der Unterbrechung bleibt.
 const sinceText = connText().slice(-8);
 await poll(failing(500));
 assert.equal(connText(), `Monitor-API antwortet mit HTTP 500 seit ${sinceText}`);
+assert.match(fault.textContent, new RegExp(`^Monitor-API antwortet mit HTTP 500 seit ${sinceText}\\. `
+  + `Angezeigt wird der Stand von ${clock(lastCollected)}\\. Monitor-Dienst und Redis prüfen`));
 assert.equal(cards().length, 2);
 
 // Wieder erreichbar, cam/b fehlt: Karte bleibt mit Erfassungszeit des ersten Stands ohne Stream.
@@ -145,6 +154,8 @@ const lostAt = now();
 await poll(ok(snapshot([running("cam/a")], lostAt)));
 assert.equal(stale(), false);
 assert.equal(conn.className, "topbar-conn data-age-fresh");
+assert.equal(fault.hidden, true);
+assert.equal(fault.textContent, "");
 assert.equal(cards().length, 2);
 assert.match(headerOf("cam/b"), new RegExp(`stream-status-lost[\\s\\S]*KEIN STREAM seit ${clock(lostAt)} · 0 OUT`));
 assert.equal(cardOf("cam/b").querySelector(".preview-frame").getAttribute("src"), null);
@@ -180,9 +191,13 @@ await poll(ok(snapshot([running("cam/a"), running("cam/b")], now() - 60)));
 assert.equal(stale(), true);
 assert.equal(conn.className, "topbar-conn data-age-stale");
 assert.match(connText(), /^Keine aktuellen Daten · seit 6\d\.\d s$/);
+assert.equal(fault.hidden, false);
+assert.equal(fault.className, "fault-block fault-warning");
+assert.match(fault.textContent, /^Keine aktuellen Daten seit \d{2}:\d{2}:\d{2}\. Erfassungsdienst prüfen/);
 
 // Leerer frischer Stand: Karten bleiben als verloren, bis sie ausgeblendet sind.
 await poll(ok(snapshot([])));
+assert.equal(fault.hidden, true);
 assert.equal(cards().length, 2);
 assert.equal(noStreams.style.display, "none");
 for (const card of [...cards()]) {
