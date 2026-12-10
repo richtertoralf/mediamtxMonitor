@@ -8,8 +8,20 @@ class FakeElement {
     this.tagName = tagName;
     this.children = [];
     this.className = "";
-    this.textContent = "";
+    this.text = "";
     this.attributes = {};
+    this.hidden = false;
+    this.dataset = {};
+  }
+
+  // Wie im Browser ersetzt gesetzter Text die Kindelemente.
+  set textContent(value) {
+    this.text = value;
+    this.children = [];
+  }
+
+  get textContent() {
+    return this.text;
   }
 
   appendChild(child) {
@@ -30,13 +42,15 @@ const elements = {
   "topbar-ctx": new FakeElement("div"),
   "topbar-conn": new FakeElement("div"),
   "foot-version": new FakeElement("span"),
+  fault: new FakeElement("div"),
 };
 globalThis.document = {
   createElement: tagName => new FakeElement(tagName),
   getElementById: id => elements[id] ?? null,
 };
 
-const {renderFooterVersion, renderTopBarConnection, renderTopBarContext} = await import("../static/js/topbar.js");
+const {faultMessage, renderFaultBlock, renderFooterVersion, renderTopBarConnection, renderTopBarContext} =
+  await import("../static/js/topbar.js");
 
 const contextTexts = () => elements["topbar-ctx"].children.map(item =>
   item.children.map(child => child.textContent).join(" "));
@@ -91,6 +105,43 @@ renderTopBarConnection(now / 1000 - 42, now, {since: failedSince, status: 502});
 assert.equal(connTexts()[0], `Monitor-API antwortet mit HTTP 502 seit ${clockOf(failedSince)}`);
 renderTopBarConnection(null, now, {since: failedSince, status: null});
 assert.equal(connTexts()[1], "–");
+
+// Störungsblock (#66): Grund, seit wann, angezeigter Stand, Handlung; ohne Störung keiner.
+assert.equal(faultMessage(now / 1000 - 1.2, now), null);
+assert.equal(faultMessage(now / 1000 - 6.2, now), null);
+const command = "mediamtx-monitor --status";
+assert.deepEqual(faultMessage(now / 1000 - 42, now), {level: "warning", command,
+  text: `Keine aktuellen Daten seit ${clockOf(now / 1000 - 42)}. Erfassungsdienst prüfen: mediamtx-monitor --status`});
+assert.deepEqual(faultMessage(null, now), {level: "warning", command,
+  text: "Keine aktuellen Daten. Erfassungsdienst prüfen: mediamtx-monitor --status"});
+assert.deepEqual(faultMessage(now / 1000 - 42, now, {since: failedSince, status: null}), {level: "error", command,
+  text: `Verbindung zum Monitor unterbrochen seit ${clockOf(failedSince)}. `
+    + `Angezeigt wird der Stand von ${clockOf(now / 1000 - 42)}. `
+    + "Netzwerk zum Monitor prüfen; auf dem Server: mediamtx-monitor --status"});
+assert.deepEqual(faultMessage(now / 1000 - 42, now, {since: failedSince, status: 503}), {level: "error", command,
+  text: `Monitor-API antwortet mit HTTP 503 seit ${clockOf(failedSince)}. `
+    + `Angezeigt wird der Stand von ${clockOf(now / 1000 - 42)}. `
+    + "Monitor-Dienst und Redis prüfen: mediamtx-monitor --status"});
+// Ohne empfangenen Stand entfällt der Satz zum angezeigten Stand.
+assert.doesNotMatch(faultMessage(null, now, {since: failedSince, status: null}).text, /Angezeigt/);
+
+const fault = elements.fault;
+renderFaultBlock(now / 1000 - 42, now, {since: failedSince, status: null});
+assert.equal(fault.hidden, false);
+assert.equal(fault.className, "fault-block fault-error");
+assert.match(fault.textContent, /^Verbindung zum Monitor unterbrochen seit .*auf dem Server: $/);
+// The command is its own element so it never breaks at its hyphen.
+assert.equal(fault.children.length, 1);
+assert.equal(fault.children[0].tagName, "code");
+assert.equal(fault.children[0].textContent, command);
+renderFaultBlock(now / 1000 - 42, now);
+assert.equal(fault.className, "fault-block fault-warning");
+assert.match(fault.textContent, /^Keine aktuellen Daten seit /);
+renderFaultBlock(now / 1000 - 1, now);
+assert.equal(fault.hidden, true);
+assert.equal(fault.className, "fault-block");
+assert.equal(fault.textContent, "");
+assert.equal(fault.children.length, 0);
 
 renderFooterVersion("0.8.8");
 assert.equal(elements["foot-version"].textContent, "MediaMTX Monitor v0.8.8");

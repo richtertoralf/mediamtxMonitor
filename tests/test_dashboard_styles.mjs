@@ -41,6 +41,15 @@ assert.match(rule(".metric dd"), /min-width: 0/);
 assert.match(rule(".panel-title"), /font-size: var\(--rp-size-xs\)/);
 assert.match(rule(".panel-title"), /font-weight: 600/);
 
+// Fault block (#66) below the top bar: state colour for text and frame, surface at most 10 %.
+const html = await readFile(new URL("../static/index.html", import.meta.url), "utf8");
+assert.match(html, /<\/header>\s*<div id="fault" class="fault-block" role="alert" hidden><\/div>/);
+for (const [selector, colour] of [[".fault-error", "status-critical"], [".fault-warning", "status-warning"]]) {
+  assert.match(rule(selector), new RegExp(`color: var\\(--${colour}\\)`));
+  assert.match(rule(selector), new RegExp(`background: color-mix\\(in srgb, var\\(--${colour}\\) 10%, transparent\\)`));
+}
+assert.match(rule(".fault-block"), /border: var\(--rp-line-w\) solid currentColor/);
+
 // No pulsing or other animation; content uses the full width.
 assert.doesNotMatch(css, /@keyframes|animation:/);
 assert.doesNotMatch(css, /1500px/);

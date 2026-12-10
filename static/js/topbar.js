@@ -8,6 +8,10 @@
  * (bernstein), unbekannt grau. Keine Zustandsfarbe für normale Werte. Erreicht der
  * Browser die Monitor-API nicht, steht dort statt des Datenalters die
  * Unterbrechung (kritisch, hohler Punkt); das sagt nichts über die Streams.
+ *
+ * Bei einer Störung (Browser ohne Verbindung, Serverdaten veraltet) steht
+ * zusätzlich unter dem Kopfband ein Störungsblock mit Grund, Zeitpunkt und
+ * Handlung (renderFaultBlock). Er verschwindet erst mit frischen Daten.
  */
 
 import {dataAgeStatusClass, formatClock, formatDataAge} from "./format-utils.js";
@@ -77,6 +81,57 @@ export function renderTopBarConnection(collectedAt, nowMs = Date.now(), connecti
   clock.textContent = formatClock(collectedAt);
   container.appendChild(text);
   container.appendChild(clock);
+}
+
+const STATUS_COMMAND = "mediamtx-monitor --status";
+
+/**
+ * Text des Störungsblocks oder null ohne Störung: Grund, seit wann, angezeigter
+ * Stand und Handlung. `level` ist "error" (Browser erreicht keine Daten) oder
+ * "warning" (Server liefert nur einen alten Stand). Der Text endet mit dem
+ * Prüfbefehl `command`.
+ */
+export function faultMessage(collectedAt, nowMs = Date.now(), connectionError = null) {
+  if (connectionError) {
+    const since = formatClock(connectionError.since);
+    const reason = connectionError.status
+      ? `Monitor-API antwortet mit HTTP ${connectionError.status} seit ${since}.`
+      : `Verbindung zum Monitor unterbrochen seit ${since}.`;
+    const shown = formatClock(collectedAt) === "–" ? "" : ` Angezeigt wird der Stand von ${formatClock(collectedAt)}.`;
+    const action = connectionError.status
+      ? " Monitor-Dienst und Redis prüfen: "
+      : " Netzwerk zum Monitor prüfen; auf dem Server: ";
+    return {level: "error", text: `${reason}${shown}${action}${STATUS_COMMAND}`, command: STATUS_COMMAND};
+  }
+  const status = dataAgeStatusClass(collectedAt, nowMs);
+  if (status === "data-age-stale") {
+    return {level: "warning", text: `Keine aktuellen Daten seit ${formatClock(collectedAt)}. `
+      + `Erfassungsdienst prüfen: ${STATUS_COMMAND}`, command: STATUS_COMMAND};
+  }
+  if (status === "data-age-unknown") {
+    return {level: "warning", text: `Keine aktuellen Daten. Erfassungsdienst prüfen: ${STATUS_COMMAND}`,
+      command: STATUS_COMMAND};
+  }
+  return null;
+}
+
+/** Störungsblock unter dem Kopfband; ohne Störung verborgen. Der Befehl bricht nicht um. */
+export function renderFaultBlock(collectedAt, nowMs = Date.now(), connectionError = null) {
+  const element = document.getElementById("fault");
+  if (!element) return;
+  const message = faultMessage(collectedAt, nowMs, connectionError);
+  element.hidden = message == null;
+  element.className = message ? `fault-block fault-${message.level}` : "fault-block";
+  const text = message?.text ?? "";
+  // Unveränderter Text wird nicht neu gesetzt, damit Screenreader nicht wiederholen.
+  if (element.dataset.text === text) return;
+  element.dataset.text = text;
+  element.textContent = message ? text.slice(0, text.length - message.command.length) : "";
+  if (message) {
+    const command = document.createElement("code");
+    command.textContent = message.command;
+    element.appendChild(command);
+  }
 }
 
 /** Version in der Fußzeile. */

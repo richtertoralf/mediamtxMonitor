@@ -277,6 +277,9 @@ letzten Stand sichtbar lassen:
   Kopfband nennt den Beginn der Unterbrechung.
 
 In den beiden letzten Fällen sind die Karten gedämpft und zeigen kein LIVE.
+Zusätzlich steht unter dem Kopfband ein Störungsblock mit Grund, Zeitpunkt,
+angezeigtem Stand und Handlung, ohne Verbindung rot, bei veralteten
+Serverdaten bernstein. Er verschwindet erst mit frischen Daten.
 
 Farben, Schriftgrößen und Abstände kommen aus `static/css/ui-tokens.css`. Der
 Knopf rechts im Kopfband schaltet zwischen dunkler (Standard) und heller

@@ -23,7 +23,7 @@ import {
 } from "./renderer.js";
 import {renderSystemInfo} from "./systeminfo.js";
 import {initModeToggle} from "./theme.js";
-import {renderFooterVersion, renderTopBarConnection, renderTopBarContext} from "./topbar.js";
+import {renderFaultBlock, renderFooterVersion, renderTopBarConnection, renderTopBarContext} from "./topbar.js";
 
 initModeToggle(document.getElementById("mode-toggle"));
 
@@ -47,6 +47,7 @@ function renderConnectionError(error) {
   connectionError = {since: connectionError?.since ?? Date.now() / 1000, status: error?.status ?? null};
   console.error("Abruf der Monitor-API fehlgeschlagen:", error);
   renderTopBarConnection(lastResult?.collected_at, Date.now(), connectionError);
+  renderFaultBlock(lastResult?.collected_at, Date.now(), connectionError);
   showStaleState(true);
 }
 
@@ -63,6 +64,7 @@ function renderResult(result) {
   const activeStreams = streams.filter(isStreamActive);
   renderTopBarContext(result, activeStreams.length);
   renderTopBarConnection(result.collected_at);
+  renderFaultBlock(result.collected_at);
   renderSystemInfo(result.systeminfo || {}, result.preview_path_count);
 
   const seen = new Set();

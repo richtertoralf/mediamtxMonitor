@@ -142,6 +142,35 @@ body {
   border: 2px solid var(--status-critical);
 }
 
+/* Störungsblock unter dem Kopfband: Grund, seit wann, Handlung. Schrift und Rahmen
+   in der Zustandsfarbe, Fläche höchstens 10 %, nie Vollfläche. */
+.fault-block {
+  margin: 0 0 var(--rp-gap);
+  padding: var(--rp-s2) var(--rp-s3);
+  border: var(--rp-line-w) solid currentColor;
+  border-radius: var(--rp-radius);
+  font-weight: 600;
+}
+
+.fault-block[hidden] {
+  display: none;
+}
+
+.fault-block code {
+  font-family: var(--rp-mono);
+  white-space: nowrap;
+}
+
+.fault-error {
+  color: var(--status-critical);
+  background: color-mix(in srgb, var(--status-critical) 10%, transparent);
+}
+
+.fault-warning {
+  color: var(--status-warning);
+  background: color-mix(in srgb, var(--status-warning) 10%, transparent);
+}
+
 /* Veralteter Stand (Server stale oder Browser ohne Verbindung): gedämpft, ohne LIVE */
 .streams-stale .stream-card { opacity: 0.55; }
 .streams-stale .tally { display: none; }
