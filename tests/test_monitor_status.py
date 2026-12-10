@@ -35,7 +35,8 @@ class ReadOnlyRedis:
         raise AssertionError(f"Redis-Schreib- oder Fremdzugriff: {name}")
 
 
-def probes(redis=None, services=None, reachable=True, mediamtx="v1.21.3", addresses=("192.0.2.10",)):
+def probes(redis=None, services=None, reachable=True, mediamtx="v1.21.3", addresses=("192.0.2.10",),
+           exit_status=None):
     def version(_url):
         if isinstance(mediamtx, Exception):
             raise mediamtx
@@ -48,6 +49,7 @@ def probes(redis=None, services=None, reachable=True, mediamtx="v1.21.3", addres
 
     return Probes(
         service_state=lambda unit: (services or {}).get(unit, "active"),
+        service_exit_status=lambda unit: (exit_status or {}).get(unit, 0),
         addresses=lambda: list(addresses),
         http_reachable=lambda url: reachable,
         mediamtx_version=version,
@@ -82,6 +84,9 @@ class StatusTests(unittest.TestCase):
         report = build_status(path or self.config(), probes(**kwargs))
         return "\n".join(report.lines), report.hints
 
+    def report(self, path=None, **kwargs):
+        return build_status(path or self.config(), probes(**kwargs))
+
     def test_healthy_monitor_reports_ok_and_dashboard_urls(self):
         redis = fresh_redis()
         text, hints = self.status(redis=redis)
@@ -110,29 +115,70 @@ class StatusTests(unittest.TestCase):
         self.assertIn("mögliches Netz: unbekannt (keine IPv4-Adresse ermittelt)", text)
 
     def test_problems_become_hints_and_unknown_values(self):
-        text, hints = self.status(
+        report = self.report(
             redis=fresh_redis(stream_age=60.0, system_age=None),
             services={"mediamtx-system.service": "inactive"},
             reachable=False,
             mediamtx=MediaMTXRequestError("refused"),
         )
+        text = "\n".join(report.lines)
         self.assertIn("mediamtx-system.service      inactive", text)
         self.assertIn("nicht erreichbar", text)
         self.assertIn("Streams:  vor 60.0 s (veraltet, Grenze 10 s)", text)
         self.assertIn("System:   unbekannt (noch keine Daten)", text)
-        self.assertEqual(len(hints), 5, hints)
-        self.assertIn("Ergebnis: 5 Hinweis(e)", text)
+        self.assertEqual(len(report.hints), 5, report.hints)
+        self.assertEqual(report.errors, [])
+        self.assertIn("Ergebnis: OK, 5 Hinweis(e)", text)
+        self.assertEqual(report.exit_code, 0)
 
     def test_unreachable_redis_makes_data_age_not_checkable(self):
-        text, hints = self.status(redis=ConnectionError("refused"))
+        report = self.report(redis=ConnectionError("refused"))
+        text = "\n".join(report.lines)
         self.assertIn("Redis         localhost:6379  nicht erreichbar", text)
         self.assertIn("Streams:  nicht prüfbar", text)
-        self.assertTrue(any("Redis nicht erreichbar" in hint for hint in hints))
+        self.assertTrue(any("Redis nicht erreichbar" in error for error in report.errors))
+        self.assertEqual(report.exit_code, 1)
 
     def test_missing_configuration_is_named_and_values_marked_as_defaults(self):
-        text, hints = self.status(Path(self.directory.name, "fehlt.yaml"), redis=fresh_redis())
+        report = self.report(Path(self.directory.name, "fehlt.yaml"), redis=fresh_redis())
+        text = "\n".join(report.lines)
         self.assertIn("(nicht lesbar, angezeigt werden Defaults)", text)
-        self.assertTrue(any("--check-config" in hint for hint in hints))
+        self.assertIn("Fehler: Konfiguration ungültig: mediamtx-monitor --check-config", text)
+        self.assertEqual(report.exit_code, 2)
+
+    def test_exit_codes_separate_stopped_source_fault_and_configuration(self):
+        """0 running (notes allowed), 1 Redis or a failed service, 2 configuration (#34)."""
+        cases = [
+            ("alles läuft", {}, 0),
+            ("Dienst bewusst gestoppt", {"services": {"mediamtx-system.service": "inactive"}}, 0),
+            ("API gestoppt, Dashboard daher nicht erreichbar",
+             {"services": {"mediamtx-api.service": "inactive"}, "reachable": False}, 0),
+            # Right after a start the API is active before it answers.
+            ("API startet noch", {"reachable": False}, 0),
+            ("MediaMTX-API nicht erreichbar", {"mediamtx": MediaMTXRequestError("refused")}, 0),
+            ("Daten veraltet", {"redis": fresh_redis(stream_age=120.0)}, 0),
+            ("Redis fehlt", {"redis": ConnectionError("refused")}, 1),
+            ("Dienst failed", {"services": {"mediamtx-collector.service": "failed"}}, 1),
+            ("Dienst startet ständig neu", {"services": {"mediamtx-collector.service": "activating"}}, 1),
+            ("Dienst mit Exit 2", {"services": {"mediamtx-collector.service": "failed"},
+                                   "exit_status": {"mediamtx-collector.service": 2}}, 2),
+        ]
+        for label, kwargs, expected in cases:
+            kwargs.setdefault("redis", fresh_redis())
+            report = self.report(**kwargs)
+            self.assertEqual(report.exit_code, expected, (label, report.lines))
+        exit_two = "\n".join(self.report(
+            redis=fresh_redis(), services={"mediamtx-collector.service": "failed"},
+            exit_status={"mediamtx-collector.service": 2}).lines)
+        self.assertIn("mediamtx-collector.service beendet mit Exit 2 (Konfiguration ungültig); "
+                      "nach der Korrektur: sudo systemctl restart mediamtx-collector.service", exit_two)
+        self.assertIn("Ergebnis: OK, 1 Hinweis(e)", "\n".join(self.report(
+            redis=fresh_redis(), services={"mediamtx-system.service": "inactive"}).lines))
+
+    def test_invalid_section_is_exit_2_like_check_config(self):
+        report = self.report(self.config("api_server: [1]\n"), redis=fresh_redis())
+        self.assertEqual(report.exit_code, 2)
+        self.assertIn("(ungültig, angezeigte Werte teils Defaults)", "\n".join(report.lines))
 
     def test_credentials_are_not_shown(self):
         text, _ = self.status(

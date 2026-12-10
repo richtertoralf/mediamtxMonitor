@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict
 
 try:
+    from .config_check import require_valid_config
     from .monitoring_config import (
         DEFAULT_CONFIG_PATH,
         load_monitoring_config,
@@ -28,6 +29,7 @@ try:
     )
     from .redis_store import NamespacedRedis, RedisStore
 except ImportError:
+    from config_check import require_valid_config
     from monitoring_config import (
         DEFAULT_CONFIG_PATH,
         load_monitoring_config,
@@ -354,6 +356,7 @@ def main() -> None:
         level=logging.DEBUG,
         format="%(asctime)s [%(levelname)s] %(message)s",
     )
+    require_valid_config(DEFAULT_CONFIG_PATH)
     initialize_runtime()
 
     logging.info("🚀 Systemmonitor gestartet.")

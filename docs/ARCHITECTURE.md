@@ -41,8 +41,8 @@ besteht aus drei systemd-Diensten, dem Dashboard und Verwaltungswerkzeugen.
 | Monitor-API (`mediamtx-api.service`) | `bin/monitoring_api.py` | FastAPI: `GET /api/streams` und das statische Dashboard |
 | Konfiguration | `bin/monitoring_config.py`, `config/collector.yaml` | Defaults und Normalisierung für alle drei Dienste |
 | Dashboard | `static/` | Vanilla JavaScript, ruft nur die Monitor-API ab |
-| Verwaltung | `mediamtx-monitor`, `bin/monitor_status.py`, `bin/config_check.py` | `--version`, `--status`, `--check-config`, `--upgrade` |
-| Installation | `install.sh`, `uninstall.sh`, `bin/check_reuse_config.py`, `config/monitor-preview-path.yml` | Neuinstallation, Prüfung einer vorhandenen MediaMTX-Installation, Vorschauregel |
+| Verwaltung | `mediamtx-monitor`, `bin/monitor_status.py`, `bin/config_check.py` | `--help`, `--version`, `--status`, `--check`, `--upgrade`; `config_check.py` prüft auch beim Start jedes Dienstes |
+| Installation | `install.sh`, `uninstall.sh`, `bin/check_reuse_config.py`, `config/monitor-preview-path.yml` | Neuinstallation, Prüfung einer vorhandenen MediaMTX-Installation, Vorschauregel; `uninstall.sh` schreibt und liest die Installationsmarke |
 | Diagnose | `cli-tools/` | eigenständige Skripte (`curl`, `jq`) direkt gegen die Control API, unabhängig vom Monitor-Stack |
 
 ## Datenfluss

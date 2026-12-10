@@ -13,6 +13,8 @@ Group=mediamtxmon
 WorkingDirectory=/opt/mediamtx-monitoring-backend
 ExecStart=/opt/mediamtx-monitoring-backend/venv/bin/python3 bin/monitoring_api.py
 Restart=on-failure
+# Exit code 2: missing or invalid collector.yaml; a restart cannot fix it.
+RestartPreventExitStatus=2
 RestartSec=5
 
 [Install]

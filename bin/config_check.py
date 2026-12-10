@@ -3,7 +3,8 @@ MediaMTX Monitor - read-only configuration check.
 
 Reports the configuration file, the effective values with their origin, and
 the services that read them. Unknown keys are named as warnings; duplicate
-keys, wrong section types and invalid values are errors.
+keys, wrong section types and invalid values are errors. With an error the
+three monitor services do not start (exit code 2, require_valid_config).
 
 Does not:
 - Write files or Redis, start or restart services, or contact MediaMTX.
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 from pathlib import Path
 import sys
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
@@ -95,6 +97,9 @@ SECTIONS: Dict[str, Tuple[Mapping[str, Any], Callable[..., Any], Tuple[str, ...]
 NULLABLE = {("bitrate", "smooth_alpha")}
 PORTS = {("redis", "port"), ("api_server", "listen_port")}
 LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
+# Exit code of --check and of the services for a missing or invalid
+# configuration; systemd does not restart a service with it.
+INVALID_CONFIG_EXIT = 2
 SENSITIVE_MARKERS = ("pass", "token", "secret", "credential")
 
 
@@ -167,7 +172,7 @@ def _kind_error(section: str, key: str, value: Any, default: Any) -> Optional[st
 
 
 def check_config(path: Path, explicit: bool) -> Tuple[List[str], int]:
-    """Return report lines and the exit code (0 without errors, else 1)."""
+    """Return report lines and the exit code (0 without errors, else 2)."""
     origin = "ausdrücklich angegeben" if explicit else "Standardpfad"
     lines = [f"Konfigurationsdatei: {path} ({origin})"]
     errors: List[str] = []
@@ -177,12 +182,9 @@ def check_config(path: Path, explicit: bool) -> Tuple[List[str], int]:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
         lines.append(f"Fehler: Datei fehlt oder ist nicht lesbar: {exc.strerror or exc}")
-        lines.append(
-            "Ohne lesbare Datei starten mediamtx-collector und mediamtx-system nicht; "
-            "mediamtx-api verwendet nach einer Warnung alle Defaults."
-        )
+        lines.append("Ohne gültige Datei starten die drei Monitor-Dienste nicht.")
         lines.append("Ergebnis: 1 Fehler")
-        return lines, 1
+        return lines, INVALID_CONFIG_EXIT
 
     loader = _DuplicateKeyLoader(text)
     try:
@@ -190,14 +192,14 @@ def check_config(path: Path, explicit: bool) -> Tuple[List[str], int]:
     except yaml.YAMLError as exc:
         lines.append(f"Fehler: Kein gültiges YAML: {exc}")
         lines.append("Ergebnis: 1 Fehler")
-        return lines, 1
+        return lines, INVALID_CONFIG_EXIT
     finally:
         loader.dispose()
     errors.extend(loader.duplicates)
     if not isinstance(raw, Mapping):
         lines.append("Fehler: Die Konfiguration muss ein YAML-Mapping sein.")
         lines.append("Ergebnis: 1 Fehler")
-        return lines, 1
+        return lines, INVALID_CONFIG_EXIT
 
     for key in raw:
         if key not in TOP_LEVEL_VALUES and key not in SECTIONS:
@@ -223,11 +225,7 @@ def check_config(path: Path, explicit: bool) -> Tuple[List[str], int]:
         lines.append("")
         lines.append(f"[{section}] – gelesen von {_units(services)}")
         if section in raw and block is not None and not isinstance(block, Mapping):
-            consequence = (
-                "die Dienste starten damit nicht" if section == "node"
-                else "die Dienste verwenden stattdessen stillschweigend alle Defaults"
-            )
-            errors.append(f"Abschnitt {section} muss ein Mapping sein; {consequence}.")
+            errors.append(f"Abschnitt {section} muss ein Mapping sein.")
             block = {}
         block = block or {}
         for key in block:
@@ -258,7 +256,26 @@ def check_config(path: Path, explicit: bool) -> Tuple[List[str], int]:
     for error in errors:
         lines.append(f"Fehler: {error}")
     lines.append(f"Ergebnis: {len(errors)} Fehler, {len(warnings)} Warnungen")
-    return lines, 1 if errors else 0
+    return lines, INVALID_CONFIG_EXIT if errors else 0
+
+
+def require_valid_config(path: Path | str = DEFAULT_CONFIG_PATH) -> None:
+    """End a service start with exit code 2 if the configuration has errors.
+
+    Same rules as --check-config; warnings and unset optional keys (defaults)
+    do not stop a service.
+    """
+    lines, code = check_config(Path(path), explicit=False)
+    if code == 0:
+        return
+    for line in lines:
+        if line.startswith("Fehler:"):
+            logging.error("%s", line)
+    logging.error(
+        "Konfiguration %s ungültig; der Dienst startet nicht. "
+        "Prüfen mit: mediamtx-monitor --check-config", path,
+    )
+    raise SystemExit(INVALID_CONFIG_EXIT)
 
 
 def _units(services: Tuple[str, ...]) -> str:
@@ -276,7 +293,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     args = parser.parse_args(argv)
     path = Path(args.path) if args.path else Path(DEFAULT_CONFIG_PATH)
-    lines, code = check_config(path, explicit=bool(args.path) and not args.standard)
+    try:
+        lines, code = check_config(path, explicit=bool(args.path) and not args.standard)
+    except Exception as exc:  # technical failure of the check itself, not of the file
+        print(f"Fehler: Prüfung nicht möglich: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
     print("\n".join(lines))
     return code
 

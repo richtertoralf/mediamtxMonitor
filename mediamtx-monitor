@@ -14,6 +14,8 @@ readonly BRANCH_OVERRIDE="${MEDIAMTX_MONITOR_BRANCH:-}"
 readonly SERVICE_USER="${MEDIAMTX_MONITOR_SERVICE_USER:-mediamtxmon}"
 readonly LEGACY_SERVICE="mediamtx-systeminfo.service"
 readonly LEGACY_PROGRAM_FILE="$INSTALL_DIR/bin/mediamtx_systeminfo.py"
+# Lists the files of the installation for uninstall.sh (written by uninstall.sh).
+readonly MARKER_NAME=".mediamtx-monitor-install"
 LEGACY_UNIT_REMOVED=0
 
 readonly SERVICES=(
@@ -28,7 +30,36 @@ fail() {
 }
 
 usage() {
-  printf 'Usage: mediamtx-monitor --version | --status | --upgrade | --check-config [FILE]\n' >&2
+  printf 'Usage: mediamtx-monitor --help | --version | --status | --check [FILE] | --upgrade | --uninstall [--purge] [--yes]\n' >&2
+}
+
+show_help() {
+  cat <<'HELP'
+Usage: mediamtx-monitor OPTION
+
+Read-only:
+  -h, --help      Show this help.
+  --version       Show the installed version, commit and branch.
+  --status        Show services, data age and dashboard addresses.
+                  Exit 0: running (notes possible, e.g. a stopped service or
+                  an unreachable MediaMTX API), 1: Redis unreachable or a
+                  service failed, 2: collector.yaml missing or invalid.
+  --check [FILE]  Check the configuration (default: the installed
+                  collector.yaml). Exit 0: valid, 1: check not possible,
+                  2: invalid configuration or parameters.
+                  --check-config is the same option.
+
+Changes the installation (root):
+  --upgrade       Update the monitor from its repository branch; keeps
+                  collector.yaml, MediaMTX and Redis data.
+  --uninstall     Remove program, venv, monitor units and this command after
+                  a confirmation; collector.yaml and the service account stay
+                  for a reinstall.
+    --purge       Also remove collector.yaml, the JSON copies and the service
+                  account the installer created.
+    --yes         Skip only the confirmation.
+                  MediaMTX and Redis always stay, with their data.
+HELP
 }
 
 read_version() {
@@ -133,7 +164,7 @@ require_upgrade_commands() {
 
 # Programmbestandteile, die ein Upgrade austauscht. config/ (Betreiberdatei)
 # und .cache/ (pip-Cache des Dienstkontos) bleiben unberührt.
-readonly RUNTIME_ITEMS=(bin static venv requirements.txt VERSION REVISION)
+readonly RUNTIME_ITEMS=(bin static venv requirements.txt VERSION REVISION uninstall.sh "$MARKER_NAME")
 TEMP_DIR=""
 STAGING_DIR=""
 BACKUP_DIR=""
@@ -170,6 +201,10 @@ build_runtime() {
   if [ "$INSTALL_DIR" = "$DEFAULT_INSTALL_DIR" ]; then
     chown -R "$SERVICE_USER:$SERVICE_USER" "$STAGING_DIR"
   fi
+  # Root runs the uninstaller: it stays owned by root, unlike the runtime.
+  install -m 0755 "$source_dir/uninstall.sh" "$STAGING_DIR/uninstall.sh"
+  "$STAGING_DIR/uninstall.sh" --write-marker "$STAGING_DIR" \
+    --previous "$INSTALL_DIR/$MARKER_NAME" || fail "Failed to write the installation marker"
 }
 
 # Vor dem Austausch: Abhängigkeiten, Python-Syntax und die vorhandene
@@ -327,7 +362,7 @@ upgrade() {
 
   printf 'Installed: %s (%s)\n' "$installed_version" "$installed_build"
   printf 'Available: %s (%s, %s)\n\n' "$available_version" "$(describe_revision "$available_revision")" "$branch"
-  for source_path in bin static requirements.txt mediamtx-monitor; do
+  for source_path in bin static requirements.txt mediamtx-monitor uninstall.sh; do
     [ -e "$source_dir/$source_path" ] || fail "Downloaded repository is incomplete: $source_path"
   done
   for service in "${SERVICES[@]}"; do
@@ -337,11 +372,16 @@ upgrade() {
 
   remove_legacy_system_monitor
   # Version and commit must both match; a merge without a version bump still
-  # updates, an installation with unknown commit is updated once, and one with
-  # local changes (development deployment) returns to the downloaded state.
+  # updates, an installation with unknown commit or without installation
+  # marker (no uninstaller yet) is updated once, and one with local changes
+  # (development deployment) returns to the downloaded state.
+  if [ ! -f "$INSTALL_DIR/$MARKER_NAME" ]; then
+    printf 'Installation marker missing; this upgrade adds the uninstaller.\n'
+  fi
   if [ "$installed_version" = "$available_version" ] && \
      [ "$installed_revision" = "$available_revision" ] && \
-     [ "$installed_dirty" != yes ]; then
+     [ "$installed_dirty" != yes ] && \
+     [ -f "$INSTALL_DIR/$MARKER_NAME" ]; then
     if [ "$LEGACY_UNIT_REMOVED" -eq 1 ]; then
       systemctl daemon-reload || fail "Failed to reload systemd units"
     fi
@@ -386,6 +426,22 @@ upgrade() {
     "$available_version" "$(describe_revision "$available_revision")" "$branch"
 }
 
+uninstall() {
+  local uninstaller="$INSTALL_DIR/uninstall.sh"
+
+  [ "$INSTALL_DIR" != "$DEFAULT_INSTALL_DIR" ] || [ "${EUID:-$(id -u)}" -eq 0 ] || \
+    fail "Root privileges are required. Run: sudo mediamtx-monitor --uninstall"
+  if [ ! -f "$uninstaller" ] || [ -L "$uninstaller" ]; then
+    fail "Uninstaller not found: $uninstaller. Run sudo mediamtx-monitor --upgrade once, then retry."
+  fi
+  # Executed with the caller's rights: only a file owned by the caller and
+  # writable by nobody else.
+  if [ ! -O "$uninstaller" ] || [ -n "$(find "$uninstaller" -maxdepth 0 -perm /022)" ]; then
+    fail "Uninstaller is not owned by $(id -un) or is writable by others; not executed: $uninstaller"
+  fi
+  exec bash "$uninstaller" "$@"
+}
+
 show_version() {
   local version
 
@@ -418,7 +474,11 @@ show_status() {
 }
 
 main() {
-  if [ "$#" -eq 2 ] && [ "$1" = --check-config ]; then
+  if [ "${1:-}" = --uninstall ]; then
+    shift
+    uninstall "$@"
+  fi
+  if [ "$#" -eq 2 ] && { [ "$1" = --check ] || [ "$1" = --check-config ]; }; then
     check_config "$2"
   fi
   if [ "$#" -ne 1 ]; then
@@ -427,7 +487,10 @@ main() {
   fi
 
   case "$1" in
-    --check-config)
+    -h|--help)
+      show_help
+      ;;
+    --check|--check-config)
       check_config
       ;;
     --status)

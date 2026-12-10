@@ -140,6 +140,23 @@ class InstallLifecycleTests(unittest.TestCase):
         self.assertIn('loaded|masked)', self.source)
         self.assertIn('[ -z "$path_mediamtx" ]', self.source)
 
+    def test_install_adds_uninstaller_and_marker_and_takes_over_uninstall_remnants(self):
+        source = self.source
+        # The uninstaller runs as root, so it must not belong to the service account.
+        self.assertIn('install -o root -g root -m 0755 "$SCRIPT_DIR/uninstall.sh" "$INSTALL_DIR/uninstall.sh"', source)
+        self.assertIn('--write-marker "$INSTALL_DIR" --account-created', source)
+        self.assertIn('--write-marker "$INSTALL_DIR" --previous "$MARKER"', source)
+        self.assertLess(source.index("python3 -m venv"), source.index("--write-marker"))
+        # Remnants of an uninstall without --purge: configuration and account are reused,
+        # program files must be gone, foreign files keep their owner.
+        self.assertIn("grep -qx 'state uninstalled' \"$MARKER\"", source)
+        self.assertIn('existing_targets+=("$INSTALL_DIR/$item")', source)
+        self.assertIn('if [ "$REINSTALL" = true ] && [ -f "$INSTALL_DIR/config/collector.yaml" ]; then\n  KEEP_CONFIG=true', source)
+        self.assertIn('[ "$KEEP_CONFIG" = true ] || python3 - "$INSTALL_DIR/config/collector.yaml"', source)
+        self.assertNotIn('chown -R "$SERVICE_USER:$SERVICE_GROUP" "$INSTALL_DIR"\n', source)
+        self.assertIn('getent passwd "$SERVICE_USER" >/dev/null 2>&1; then\n  printf \'Dienstkonto %s wird übernommen', source)
+        self.assertLess(source.index("REINSTALL=false"), source.index("apt-get update"))
+
     def test_detection_precedes_mutation(self):
         detection = self.source.index('path_mediamtx=')
         apt_update = self.source.index('apt-get update')

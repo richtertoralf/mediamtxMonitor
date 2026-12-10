@@ -13,6 +13,13 @@ systemctl is-active mediamtx-collector
 systemctl is-active mediamtx-system
 ```
 
+`mediamtx-monitor --status` fasst Dienste, Redis und Datenalter zusammen und
+endet mit 0, 1 oder 2 ([Rückgabecodes](INSTALLATION.md#betriebsstatus-anzeigen)).
+Ein Monitor-Dienst, der mit Exit 2 endet und `failed` bleibt, hat eine
+fehlende oder ungültige `collector.yaml`; systemd startet ihn nicht erneut.
+`mediamtx-monitor --check` nennt den Fehler, danach den Dienst mit
+`sudo systemctl restart <dienst>` starten.
+
 MediaMTX und Monitor laufen auf derselben Maschine als getrennte systemd-Dienste:
 `mediamtx.service` ist der Streamingserver, die drei Monitor-Dienste laufen als
 `mediamtxmon`. Ein MediaMTX-Ausfall darf den Collector nicht beenden; dessen Daten

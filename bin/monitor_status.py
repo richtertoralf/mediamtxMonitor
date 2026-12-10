@@ -3,7 +3,11 @@ MediaMTX Monitor - read-only operating status (mediamtx-monitor --status).
 
 Answers: does the monitor run, does it receive current data, and where can
 the dashboard be reached? Whether the configuration is correct is the job of
-config_check.py (mediamtx-monitor --check-config).
+config_check.py (mediamtx-monitor --check); here only its verdict counts.
+
+Exit codes: 0 running, also with notes (a deliberately stopped service, an
+unreachable MediaMTX API, old data); 1 Redis unreachable or a service failed
+or not answering; 2 collector.yaml missing or invalid.
 
 Does not:
 - Write files or Redis, start or restart services, or change configuration.
@@ -26,7 +30,7 @@ import time
 from typing import Any, Callable, List, Optional
 
 try:
-    from .config_check import mask
+    from .config_check import INVALID_CONFIG_EXIT, check_config, mask
     from .mediamtx_client import MediaMTXClient, MediaMTXError
     from .mediamtx_model import is_supported_version
     from .monitoring_config import (
@@ -37,7 +41,7 @@ try:
     from .redis_keys import stream_snapshot_freshness_key
     from .redis_store import NamespacedRedis, RedisStore
 except ImportError:
-    from config_check import mask
+    from config_check import INVALID_CONFIG_EXIT, check_config, mask
     from mediamtx_client import MediaMTXClient, MediaMTXError
     from mediamtx_model import is_supported_version
     from monitoring_config import (
@@ -103,6 +107,21 @@ def service_state(unit: str) -> str:
     return result.stdout.strip() or "unbekannt"
 
 
+def service_exit_status(unit: str) -> Optional[int]:
+    """Return the exit status of the unit's last main process, if known."""
+    if shutil.which("systemctl") is None:
+        return None
+    try:
+        result = subprocess.run(
+            ["systemctl", "show", "--property=ExecMainStatus", "--value", unit],
+            capture_output=True, text=True, timeout=5, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    value = result.stdout.strip()
+    return int(value) if value.isdigit() else None
+
+
 def local_ipv4_addresses() -> List[str]:
     """Return the host's own IPv4 addresses as the dashboard header shows them."""
     try:
@@ -151,6 +170,7 @@ class Probes:
     """Read-only probes; tests replace them with fakes."""
 
     service_state: Callable[[str], str] = service_state
+    service_exit_status: Callable[[str], Optional[int]] = service_exit_status
     addresses: Callable[[], List[str]] = local_ipv4_addresses
     http_reachable: Callable[[str], bool] = http_reachable
     mediamtx_version: Callable[[str], Optional[str]] = mediamtx_version
@@ -193,32 +213,42 @@ def _age(timestamp: Any, now: float) -> Optional[float]:
 
 @dataclass
 class Report:
+    """Status lines and findings by weight: notes, errors, invalid configuration."""
+
     lines: List[str] = field(default_factory=list)
     hints: List[str] = field(default_factory=list)
+    errors: List[str] = field(default_factory=list)
+    config_errors: List[str] = field(default_factory=list)
+
+    @property
+    def exit_code(self) -> int:
+        if self.config_errors:
+            return INVALID_CONFIG_EXIT
+        return 1 if self.errors else 0
 
 
 def build_status(path: Path, probes: Probes | None = None) -> Report:
     """Collect the operating status without changing anything."""
     probes = probes or Probes()
     report = Report()
-    lines, hints = report.lines, report.hints
+    lines, hints, errors = report.lines, report.hints, report.errors
+    invalid_config = "Konfiguration ungültig: mediamtx-monitor --check-config"
 
+    # The services refuse to start under the same rules (exit code 2).
+    if check_config(path, explicit=False)[1] != 0:
+        report.config_errors.append(invalid_config)
     try:
         config = resolve_monitoring_config(load_monitoring_config(path))
         config_note = ""
-    except OSError as exc:
+    except OSError:
         config = resolve_monitoring_config({})
         config_note = " (nicht lesbar, angezeigt werden Defaults)"
-        hints.append(
-            f"Konfiguration nicht lesbar ({exc.strerror or exc}); alle Werte unten "
-            "sind Defaults. Prüfen mit: mediamtx-monitor --check-config"
-        )
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError):
         config = resolve_monitoring_config({})
         config_note = " (ungültig, angezeigt werden Defaults)"
-        hints.append(
-            f"Konfiguration ungültig: {exc}. Details: mediamtx-monitor --check-config"
-        )
+    if report.config_errors and not config_note:
+        config_note = " (ungültig, angezeigte Werte teils Defaults)"
+    states = {unit: probes.service_state(unit) for unit in SERVICES}
 
     version = probes.version()
     lines.append(f"MediaMTX Monitor {version or 'Version unbekannt'} auf {probes.hostname()}")
@@ -233,6 +263,7 @@ def build_status(path: Path, probes: Probes | None = None) -> Report:
     for url in local:
         reachable = probes.http_reachable(url)
         lines.append(f"  lokal:          {url}  ({'erreichbar' if reachable else 'nicht erreichbar'})")
+        # Only a note: right after a start the API is active before it answers.
         if not reachable:
             hints.append(f"Dashboard lokal nicht erreichbar: {url}")
     for url in network:
@@ -247,12 +278,21 @@ def build_status(path: Path, probes: Probes | None = None) -> Report:
     lines.append("")
     lines.append("Dienste")
     for unit in SERVICES:
-        state = probes.service_state(unit)
+        state = states[unit]
         lines.append(f"  {unit:<28} {state}")
-        if state != "active" and not state.startswith("nicht prüfbar"):
-            hints.append(f"{unit} ist {state}. Log: journalctl -u {unit} -n 50")
+        if state == "active":
+            continue
+        if state == "inactive":
+            hints.append(f"{unit} ist gestoppt. Starten: sudo systemctl start {unit}")
         elif state.startswith("nicht prüfbar"):
             hints.append(f"Zustand von {unit} nicht prüfbar.")
+        elif probes.service_exit_status(unit) == INVALID_CONFIG_EXIT:
+            report.config_errors.append(
+                f"{unit} beendet mit Exit 2 (Konfiguration ungültig); "
+                f"nach der Korrektur: sudo systemctl restart {unit}"
+            )
+        else:
+            errors.append(f"{unit} ist {state}. Log: journalctl -u {unit} -n 50")
 
     lines.append("")
     api_url = mask("api_base_url", config["api_base_url"])
@@ -277,7 +317,7 @@ def build_status(path: Path, probes: Probes | None = None) -> Report:
         lines.append(f"Redis         {redis_address}  erreichbar")
     except Exception as exc:
         lines.append(f"Redis         {redis_address}  nicht erreichbar")
-        hints.append(f"Redis nicht erreichbar ({type(exc).__name__}); Datenalter nicht prüfbar.")
+        errors.append(f"Redis nicht erreichbar ({type(exc).__name__}); Datenalter nicht prüfbar.")
 
     lines.append("")
     lines.append("Daten")
@@ -309,9 +349,15 @@ def build_status(path: Path, probes: Probes | None = None) -> Report:
             lines.append(f"  {label + ':':<9} vor {age:.1f} s (aktuell)")
 
     lines.append("")
+    for error in dict.fromkeys(report.config_errors + errors):
+        lines.append(f"Fehler: {error}")
     for hint in hints:
         lines.append(f"Hinweis: {hint}")
-    lines.append("Ergebnis: OK" if not hints else f"Ergebnis: {len(hints)} Hinweis(e)")
+    failures = len(report.config_errors) + len(errors)
+    if failures:
+        lines.append(f"Ergebnis: {failures} Fehler, {len(hints)} Hinweis(e) (Exit {report.exit_code})")
+    else:
+        lines.append("Ergebnis: OK" + (f", {len(hints)} Hinweis(e)" if hints else ""))
     return report
 
 
@@ -323,7 +369,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
     report = build_status(Path(args.path) if args.path else Path(DEFAULT_CONFIG_PATH))
     print("\n".join(report.lines))
-    return 1 if report.hints else 0
+    return report.exit_code
 
 
 if __name__ == "__main__":

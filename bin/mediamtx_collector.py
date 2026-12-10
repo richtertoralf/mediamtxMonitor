@@ -60,6 +60,7 @@ try:
         is_supported_version,
         sanitize_static_source,
     )
+    from .config_check import require_valid_config
     from .monitoring_config import (
         DEFAULT_CONFIG_PATH,
         load_monitoring_config,
@@ -124,6 +125,7 @@ except ImportError:
         is_supported_version,
         sanitize_static_source,
     )
+    from config_check import require_valid_config
     from monitoring_config import (
         DEFAULT_CONFIG_PATH,
         load_monitoring_config,
@@ -1292,6 +1294,7 @@ def main(run_once: bool = False) -> None:
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(message)s",
     )
+    require_valid_config(DEFAULT_CONFIG_PATH)
     initialize_runtime()
 
     if run_once:
