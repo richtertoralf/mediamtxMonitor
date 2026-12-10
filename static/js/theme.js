@@ -4,6 +4,8 @@
  * Sets `data-mode` on the root element (ui-tokens.css defines both modes) and
  * stores the viewer's choice per browser in localStorage. There is no server
  * state; without a stored choice the page stays in its default mode (dark).
+ * The button names the mode it switches to. `mode-init.js` applies the stored
+ * mode before the first paint, with the same storage key.
  * Does not change routes, API calls or other settings.
  */
 
@@ -41,9 +43,11 @@ export function initModeToggle(button, {root = document.documentElement, storage
 
   const show = () => {
     root.dataset.mode = mode;
-    const other = mode === "dark" ? "helle" : "dunkle";
-    button.textContent = `Darstellung: ${MODE_NAMES[mode]}`;
-    button.title = `Auf ${other} Darstellung umschalten`;
+    const target = mode === "dark" ? "light" : "dark";
+    const label = `Auf ${target === "light" ? "helle" : "dunkle"} Darstellung umschalten`;
+    button.textContent = MODE_NAMES[target];
+    button.title = label;
+    button.setAttribute("aria-label", label);
   };
 
   button.addEventListener("click", () => {

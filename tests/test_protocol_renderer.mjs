@@ -1,6 +1,7 @@
 import {
   assert,
   assertMetric,
+  windowPair,
   formatRelativeTime,
   recordSnapshotTelemetry,
   renderReader,
@@ -45,7 +46,7 @@ recordSnapshotTelemetry([rtspPublisherStream], 3001);
 const rtspPublisher = renderStreamLeft(rtspPublisherStream);
 assert.match(rtspPublisher, /RTSP\/UDP/);
 assertMetric(rtspPublisher, "Jitter", "3.40", "ms");
-assertMetric(rtspPublisher, "Loss", "10s 0 · 60s 0", "pkt");
+assertMetric(rtspPublisher, "Loss", windowPair("0", "0"), "pkt");
 assert.doesNotMatch(rtspPublisher, /metric-label">RTT|Ping|rtt-trend/);
 assert.doesNotMatch(rtspPublisher, /trend-variation-60|srt-impact|srt-rtt-assessment/);
 
@@ -65,8 +66,8 @@ const rtspReader = renderReader({
   }},
 }, 1);
 assert.match(rtspReader, /Reader 2/);
-assertMetric(rtspReader, "Reported Loss", "10s 2 · 60s 2", "pkt");
-assertMetric(rtspReader, "Discard", "10s 0 · 60s 0");
+assertMetric(rtspReader, "Reported Loss", windowPair("2", "2"), "pkt");
+assertMetric(rtspReader, "Discard", windowPair("0", "0"));
 assert.doesNotMatch(rtspReader, /metric-label">RTT|Ping|Jitter|Retrans|rtt-trend/);
 
 const rtmpReader = renderReader({
@@ -91,7 +92,7 @@ const rtmpReader = renderReader({
   },
 }, 0);
 assertMetric(rtmpReader, "TX", "2.50", "Mbit/s");
-assertMetric(rtmpReader, "Frame Discard", "10s 18 · 60s 21");
+assertMetric(rtmpReader, "Frame Discard", windowPair("18", "21"));
 assertMetric(rtmpReader, "Connection", "changed 18 s ago");
 assert.match(rtmpReader, /aria-label="TX-Verlauf der letzten 60 Sekunden"/);
 assert.match(rtmpReader, /class="trend-line trend-rate"/);
@@ -183,9 +184,9 @@ const webRtcPublisher = renderStreamLeft({
   }}},
 });
 assertMetric(webRtcPublisher, "Jitter", "2.25", "ms");
-assertMetric(webRtcPublisher, "RTP Loss", "10s 1 · 60s 3", "pkt");
+assertMetric(webRtcPublisher, "RTP Loss", windowPair("1", "3"), "pkt");
 assertMetric(webRtcPublisher, "Peer", "established");
-assertMetric(webRtcPublisher, "Path Frame Error", "10s 2 · 60s 4");
+assertMetric(webRtcPublisher, "Path Frame Error", windowPair("2", "4"));
 assert.match(webRtcPublisher, /host · UDP · 10\.0\.0\.1:5000/);
 assert.match(webRtcPublisher, /aria-label="Jitter-Verlauf der letzten 60 Sekunden"/);
 assert.doesNotMatch(webRtcPublisher, /metric-label">RTT|SRT Impact/);
@@ -199,7 +200,7 @@ const webRtcReader = renderReader({
     "10s": {frame_discard: 2}, "60s": {frame_discard: 5},
   }},
 });
-assertMetric(webRtcReader, "Frame Discard", "10s 2 · 60s 5");
+assertMetric(webRtcReader, "Frame Discard", windowPair("2", "5"));
 assert.doesNotMatch(webRtcReader, /Jitter|Loss|RTT/);
 
 const icePair = renderReader({

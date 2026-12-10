@@ -5,7 +5,7 @@
  */
 
 import {connectionRate} from "./connection-metrics.js";
-import {firstAvailable, formatBytes, formatConnectionAge, formatCount, formatNumber, formatRelativeTime, optionalNumber} from "./format-utils.js";
+import {firstAvailable, formatBytes, formatConnectionAge, formatCount, formatNumber, formatRelativeTime, formatWindowPair, optionalNumber} from "./format-utils.js";
 import {metric, metricFullRow, renderMetrics} from "./metric-grid.js";
 import {renderJitterTrend, renderRateTrend} from "./sparkline-charts.js";
 
@@ -13,11 +13,7 @@ function renderCounterWindows(label, windows, field, unit = null) {
   const recent = windows?.["10s"]?.[field];
   const minute = windows?.["60s"]?.[field];
   if (recent == null && minute == null) return null;
-  return metric(
-    label,
-    `10s ${formatCount(recent) ?? "—"} · 60s ${formatCount(minute) ?? "—"}`,
-    unit,
-  );
+  return metric(label, formatWindowPair(formatCount(recent), formatCount(minute)), unit);
 }
 
 function renderConnectionStability(connection) {
@@ -40,10 +36,7 @@ function renderFrameDiscardWindows(connection) {
   if (recent == null && minute == null) {
     return null;
   }
-  return metric(
-    "Frame Discard",
-    `10s ${formatCount(recent) ?? "—"} · 60s ${formatCount(minute) ?? "—"}`,
-  );
+  return metric("Frame Discard", formatWindowPair(formatCount(recent), formatCount(minute)));
 }
 
 function formatIceCandidate(candidate) {

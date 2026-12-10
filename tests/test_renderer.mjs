@@ -32,30 +32,43 @@ assert.deepEqual(rendererExportNames, [
   "updateStreamCard",
 ]);
 
+// Brand bold, the version after it in its own muted element, without a dot.
+class FakeTitleElement {
+  constructor() { this.text = ""; this.children = []; this.className = ""; }
+  set textContent(value) { this.text = value; this.children = []; }
+  get textContent() { return this.text + this.children.map(child => child.textContent).join(""); }
+  appendChild(child) { this.children.push(child); }
+}
 const originalDocument = globalThis.document;
-const pageTitle = {textContent: ""};
-globalThis.document = {title: ""};
+const pageTitle = new FakeTitleElement();
+globalThis.document = {title: "", createElement: () => new FakeTitleElement()};
 renderMonitorTitle(pageTitle, "0.8.0");
-assert.equal(pageTitle.textContent, "MediaMTX Monitor · v0.8.0");
-assert.equal(document.title, pageTitle.textContent);
+assert.equal(pageTitle.text, "MediaMTX Monitor");
+assert.equal(pageTitle.children.length, 1);
+assert.equal(pageTitle.children[0].className, "topbar-version");
+assert.equal(pageTitle.children[0].textContent, "v0.8.0");
+assert.equal(document.title, "MediaMTX Monitor v0.8.0");
 renderMonitorTitle(pageTitle, undefined);
 assert.equal(pageTitle.textContent, "MediaMTX Monitor");
-assert.equal(document.title, pageTitle.textContent);
+assert.equal(pageTitle.children.length, 0);
+assert.equal(document.title, "MediaMTX Monitor");
 globalThis.document = originalDocument;
 
 assert.doesNotMatch(rendererSource, /protocol-marker|marker-srt|marker-rtmp/);
 assert.doesNotMatch(rendererStyles, /protocol-marker|marker-srt|marker-rtmp/);
 assert.match(rendererStyles, /\.metric dd\s*\{[^}]*font-variant-numeric:\s*tabular-nums;/s);
 assert.match(rendererStyles, /\.metric dd\s*\{[^}]*text-align:\s*right;/s);
-assert.match(rendererStyles, /\.metric dd\s*\{[^}]*white-space:\s*nowrap;/s);
+// #62: a value may move below its label and break between sub-values, never overflow.
+assert.match(rendererStyles, /\.metric dd\s*\{[^}]*overflow-wrap:\s*break-word;/s);
 assert.match(rendererStyles, /\.metric dt\s*\{[^}]*white-space:\s*nowrap;/s);
 assert.match(rendererStyles, /\.metric-label\s*\{[^}]*white-space:\s*nowrap;/s);
 assert.match(rendererStyles, /\.metric-grid\s*\{[^}]*border:\s*1px solid var\(--border\);/s);
 assert.match(rendererStyles, /\.metric-full-row\s*\{[^}]*grid-column:\s*1 \/ -1;/s);
-assert.doesNotMatch(rendererStyles, /\.metric\s*\{[^}]*flex-wrap:\s*wrap;/s);
+assert.match(rendererStyles, /\.metric\s*\{[^}]*flex-wrap:\s*wrap;/s);
 assert.match(rendererStyles, /\.metric-with-assessment\s*\{[^}]*flex-wrap:\s*wrap;/s);
 assert.match(rendererStyles, /\.srt-rtt-track\s*\{[^}]*flex:\s*1 1 auto;/s);
-assert.match(rendererStyles, /\.srt-impact-crit \.srt-impact-dot\s*\{[^}]*animation:\s*impact-pulse/s);
+// #64: the critical SRT Impact dot does not pulse; word and colour carry the state.
+assert.doesNotMatch(rendererStyles, /impact-pulse|animation:/);
 assert.match(rendererStyles, /\.sparkline-graph\s*\{[^}]*height:\s*24px;/s);
 assert.match(rendererStyles, /\.trend-line\s*\{[^}]*fill:\s*none;/s);
 assert.match(rendererStyles, /\.trend-end-marker\s*\{[^}]*stroke-width:\s*1;/s);
@@ -290,7 +303,8 @@ assert.equal(lifecycleIframe.srcWrites, 3);
   updateStreamCard(card, running, previewBase, {lostSince: lostAt});
   assert.match(card.panels.get(".stream-header").innerHTML, /<\/span>AKTIV/);
   assert.match(rendererStyles, /\.preview-paused\[hidden\]\s*\{[^}]*display:\s*none;/s);
-  assert.match(rendererStyles, /\.stream-status-lost\s*\{[^}]*color:\s*var\(--status-warning\);/s);
+  // #64: a lost stream is an error (red text, red card frame), not a warning.
+  assert.match(rendererStyles, /\.stream-status-lost\s*\{[^}]*color:\s*var\(--status-critical\);/s);
 }
 
 // Veralteter Stand: gedämpfte Karten und kein LIVE; Browser ohne Verbindung
@@ -604,7 +618,8 @@ assert.doesNotMatch(staticSource, /<img\b/);
   assert.equal(isForwardAnomalous(stream.forwardDestinations[2]), true);
   const html = renderStreamCard(stream, "http://127.0.0.1:8889").innerHTML;
   assert.match(html, /stream-badge-warn[^>]*>Discard 60s: 10</);
-  assert.match(html, /title="Zustand: error, forwarding"[^>]*>Forward auffällig: 2</);
+  assert.match(html, /class="stream-badge stream-badge-error" title="Zustand: error, forwarding"[^>]*>Forward auffällig: 2</);
+  assert.doesNotMatch(html, /stream-badge-warn[^>]*>Forward auffällig/);
   assert.match(html, /forward-block forward-block-warn/);
   // LIVE-Tally nur für die Weiterleitung mit Übertragungsbeleg, im Kopf und im Block.
   assert.match(html, /class="stream-badge tally" title="Weiterleitung sendet: RTMP">LIVE · 1 Forward</);

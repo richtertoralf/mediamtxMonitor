@@ -279,10 +279,13 @@ letzten Stand sichtbar lassen:
 In den beiden letzten Fällen sind die Karten gedämpft und zeigen kein LIVE.
 
 Farben, Schriftgrößen und Abstände kommen aus `static/css/ui-tokens.css`. Der
-Knopf „Darstellung“ in der Fußzeile schaltet zwischen dunkler (Standard) und
-heller Darstellung um; die Wahl gilt je Browser (`localStorage`), einen
-Serverzustand gibt es dafür nicht. Zustände stehen in beiden Modi als Wort,
-Farbe ist nie der einzige Bedeutungsträger.
+Knopf rechts im Kopfband schaltet zwischen dunkler (Standard) und heller
+Darstellung um und nennt den Zielmodus; die Wahl gilt je Browser
+(`localStorage`), einen Serverzustand gibt es dafür nicht.
+`static/js/mode-init.js` wendet sie vor dem ersten Zeichnen an. Zustände stehen
+in beiden Modi als Wort, Farbe ist nie der einzige Bedeutungsträger: Grün
+markiert nur Statuspunkte, Bernstein eine Warnung bei laufendem Betrieb, Rot
+einen Ausfall (etwa „KEIN STREAM“) oder einen Fehler.
 
 ## Vorschau
 
