@@ -12,6 +12,8 @@ import unittest
 
 REPOSITORY_DIR = Path(__file__).resolve().parents[1]
 CLI = REPOSITORY_DIR / "mediamtx-monitor"
+UNINSTALLER = REPOSITORY_DIR / "uninstall.sh"
+MARKER = ".mediamtx-monitor-install"
 SERVICES = (
     "mediamtx-api.service",
     "mediamtx-collector.service",
@@ -125,7 +127,9 @@ exec /usr/bin/python3 "$@"
         path.write_text(content, encoding="utf-8")
         path.chmod(0o755)
 
-    def _create_installation(self, version: str = "0.1.0", revision: str | None = None) -> None:
+    def _create_installation(
+        self, version: str = "0.1.0", revision: str | None = None, marker: bool = True
+    ) -> None:
         (self.install_dir / "bin").mkdir(parents=True)
         (self.install_dir / "static").mkdir()
         (self.install_dir / "config").mkdir()
@@ -154,6 +158,11 @@ exec /usr/bin/python3 "$@"
             self.install_dir / "venv/bin/python",
             "#!/usr/bin/env bash\nprintf '%s %s\n' \"$0\" \"$*\" >> \"$FAKE_LOG\"\n",
         )
+        if marker:
+            subprocess.run(
+                ["bash", str(UNINSTALLER), "--write-marker", str(self.install_dir), "--account-created"],
+                env=self.env, check=True,
+            )
 
     def _create_source(self, version: str = "0.1.1") -> None:
         (self.source_dir / "bin").mkdir(parents=True)
@@ -171,10 +180,11 @@ exec /usr/bin/python3 "$@"
             self.source_dir / "mediamtx-monitor",
             "#!/usr/bin/env bash\nprintf 'new cli\n'\n",
         )
+        shutil.copy2(UNINSTALLER, self.source_dir / "uninstall.sh")
 
-    def _run(self, option: str) -> subprocess.CompletedProcess[str]:
+    def _run(self, *options: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            ["bash", str(CLI), option],
+            ["bash", str(CLI), *options],
             env=self.env,
             text=True,
             capture_output=True,
@@ -634,6 +644,84 @@ exec /usr/bin/python3 "$@"
                 self.assertNotIn("systemctl daemon-reload", log)
                 self.assertNotIn("systemctl restart", log)
         self.env.pop("FAIL_CHECK")
+
+    def test_upgrade_installs_uninstaller_and_lists_only_new_files(self) -> None:
+        self._create_installation()
+        self._create_source()
+        result = self._run("--upgrade")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        uninstaller = self.install_dir / "uninstall.sh"
+        self.assertEqual(uninstaller.read_bytes(), UNINSTALLER.read_bytes())
+        self.assertTrue(os.access(uninstaller, os.X_OK))
+        marker = (self.install_dir / MARKER).read_text(encoding="utf-8").splitlines()
+        self.assertEqual(marker[0], "mediamtx-monitor-install 1")
+        # The account record of the installer survives the upgrade.
+        self.assertIn("account mediamtxmon", marker)
+        for entry in ("dir bin", "file bin/new.py", "file static/new.js", "file uninstall.sh",
+                      "file VERSION", "file REVISION", "file venv/bin/python"):
+            self.assertIn(entry, marker)
+        self.assertNotIn("file bin/old.py", marker)
+        self.assertFalse(any(line.endswith("collector.yaml") and not line.startswith("config ")
+                             for line in marker))
+
+    def test_installation_without_marker_is_updated_once(self) -> None:
+        self._create_installation("0.1.0", revision="1" * 40 + "\nbranch=main", marker=False)
+        self._create_source("0.1.0")
+        first = self._run("--upgrade")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertIn("Installation marker missing; this upgrade adds the uninstaller.", first.stdout)
+        self.assertIn("Upgrade complete", first.stdout)
+        marker = (self.install_dir / MARKER).read_text(encoding="utf-8").splitlines()
+        # Who created the account of an older installation is unknown.
+        self.assertFalse(any(line.startswith("account ") for line in marker))
+        self.assertTrue((self.install_dir / "uninstall.sh").is_file())
+        second = self._run("--upgrade")
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertIn("already up to date", second.stdout)
+        self.assertNotIn("marker missing", second.stdout)
+
+    def test_failed_upgrade_without_marker_leaves_no_marker(self) -> None:
+        self._create_installation(marker=False)
+        self._create_source()
+        self.env["MEDIAMTX_MONITOR_TEST_FAIL_AFTER_SWAP"] = "1"
+        result = self._run("--upgrade")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.install_dir / MARKER).exists())
+        self.assertFalse((self.install_dir / "uninstall.sh").exists())
+        self.assertTrue((self.install_dir / "bin/old.py").exists())
+
+    def test_uninstall_runs_the_installed_uninstaller_with_its_options(self) -> None:
+        self._create_installation()
+        self._write_executable(
+            self.install_dir / "uninstall.sh",
+            "#!/usr/bin/env bash\nprintf 'uninstaller %s\\n' \"$*\" >> \"$FAKE_LOG\"\n",
+        )
+        result = self._run("--uninstall", "--purge", "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("uninstaller --purge --yes", self.log_file.read_text(encoding="utf-8"))
+
+    def test_uninstall_refuses_a_missing_or_writable_uninstaller(self) -> None:
+        self._create_installation()
+        missing = self._run("--uninstall")
+        self.assertEqual(missing.returncode, 1)
+        self.assertIn("Run sudo mediamtx-monitor --upgrade once", missing.stderr)
+        self._write_executable(
+            self.install_dir / "uninstall.sh",
+            "#!/usr/bin/env bash\nprintf 'uninstaller\\n' >> \"$FAKE_LOG\"\n",
+        )
+        (self.install_dir / "uninstall.sh").chmod(0o777)
+        writable = self._run("--uninstall", "--yes")
+        self.assertEqual(writable.returncode, 1)
+        self.assertIn("writable by others; not executed", writable.stderr)
+        self.assertFalse(self.log_file.exists() and "uninstaller" in self.log_file.read_text())
+
+    def test_help_lists_all_options(self) -> None:
+        for option in ("--help", "-h"):
+            result = self._run(option)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for name in ("--version", "--status", "--check [FILE]", "--check-config",
+                         "--upgrade", "--uninstall", "--purge", "--yes"):
+                self.assertIn(name, result.stdout)
 
     def test_unknown_option_shows_usage(self) -> None:
         result = self._run("--unknown")

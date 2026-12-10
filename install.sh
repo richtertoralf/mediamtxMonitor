@@ -8,6 +8,10 @@ MEDIAMTX_CONFIG="/usr/local/etc/mediamtx.yml"
 readonly SERVICE_DIR="/etc/systemd/system"
 readonly SERVICE_USER="mediamtxmon"
 readonly SERVICE_GROUP="mediamtxmon"
+# Installation marker of uninstall.sh; "state uninstalled" marks what an
+# uninstall without --purge left for a reinstall.
+readonly MARKER="$INSTALL_DIR/.mediamtx-monitor-install"
+readonly PROGRAM_ITEMS=(bin static venv requirements.txt VERSION REVISION uninstall.sh)
 readonly MINIMUM_MEDIAMTX_VERSION="1.21.0"
 readonly DEFAULT_MEDIAMTX_VERSION="1.22.1"
 INSTALL_MODE=""
@@ -217,6 +221,7 @@ required_sources=(
   "$SCRIPT_DIR/bin/check_reuse_config.py"
   "$SCRIPT_DIR/VERSION"
   "$SCRIPT_DIR/mediamtx-monitor"
+  "$SCRIPT_DIR/uninstall.sh"
   "$SCRIPT_DIR/config/collector.yaml"
   "$SCRIPT_DIR/config/monitor-preview-path.yml"
   "$SCRIPT_DIR/systemd/mediamtx.service"
@@ -317,7 +322,6 @@ if [ "$INSTALL_MODE" = reuse ]; then
   "$MEDIAMTX_BIN" "--validate-conf=$MEDIAMTX_CONFIG" >/dev/null || \
     fail "Die vorhandene MediaMTX-Konfiguration wurde von MediaMTX abgelehnt. Die Installation wurde nicht verändert."
   existing_targets=(
-    "$INSTALL_DIR"
     "$MONITOR_CLI"
     "$SERVICE_DIR/mediamtx-api.service"
     "$SERVICE_DIR/mediamtx-collector.service"
@@ -336,7 +340,6 @@ else
     MEDIAMTX_WEBRTC_URL="http://$preview_host:$MEDIAMTX_WEBRTC_PORT"
   fi
   existing_targets=(
-    "$INSTALL_DIR"
     "$MEDIAMTX_BIN"
     "$MONITOR_CLI"
     "$MEDIAMTX_CONFIG"
@@ -346,11 +349,35 @@ else
     "$SERVICE_DIR/mediamtx-system.service"
   )
 fi
+# Nach "mediamtx-monitor --uninstall" ohne --purge bleiben collector.yaml,
+# Installationsmarke und Dienstkonto; sie werden übernommen. Programmdateien
+# dürfen dann nicht mehr vorhanden sein.
+REINSTALL=false
+if [ ! -L "$INSTALL_DIR" ] && [ -f "$MARKER" ] && [ ! -L "$MARKER" ] && \
+   grep -qx 'state uninstalled' "$MARKER"; then
+  REINSTALL=true
+  for item in "${PROGRAM_ITEMS[@]}"; do
+    existing_targets+=("$INSTALL_DIR/$item")
+  done
+  if [ -L "$INSTALL_DIR/config" ] || [ -L "$INSTALL_DIR/config/collector.yaml" ]; then
+    fail "Symlink in $INSTALL_DIR/config; die vorhandene Konfiguration wird nicht übernommen."
+  fi
+else
+  existing_targets+=("$INSTALL_DIR")
+fi
 for target in "${existing_targets[@]}"; do
-  [ ! -e "$target" ] || fail "Ziel existiert bereits; es wird nichts überschrieben: $target"
+  if [ -e "$target" ] || [ -L "$target" ]; then
+    fail "Ziel existiert bereits; es wird nichts überschrieben: $target"
+  fi
 done
 
-if getent passwd "$SERVICE_USER" >/dev/null 2>&1 || getent group "$SERVICE_GROUP" >/dev/null 2>&1; then
+ACCOUNT_CREATED=false
+if [ "$REINSTALL" = true ]; then
+  printf 'Reste einer Deinstallation gefunden: %s\n' "$INSTALL_DIR"
+  if [ -f "$INSTALL_DIR/config/collector.yaml" ]; then
+    printf 'Die vorhandene collector.yaml wird unverändert übernommen.\n'
+  fi
+elif getent passwd "$SERVICE_USER" >/dev/null 2>&1 || getent group "$SERVICE_GROUP" >/dev/null 2>&1; then
   fail "Benutzer oder Gruppe $SERVICE_USER existiert bereits; dieser Installer ist nur für frische Installationen."
 fi
 
@@ -479,14 +506,19 @@ fi
 
 python3 "$SCRIPT_DIR/bin/check_reuse_config.py" --validate-urls "$MEDIAMTX_API_URL" "$MEDIAMTX_WEBRTC_URL" || fail "Ungültige Endpoint-Konfiguration."
 
-groupadd --system "$SERVICE_GROUP"
-useradd \
-  --system \
-  --gid "$SERVICE_GROUP" \
-  --no-create-home \
-  --home-dir "$INSTALL_DIR" \
-  --shell /usr/sbin/nologin \
-  "$SERVICE_USER"
+getent group "$SERVICE_GROUP" >/dev/null 2>&1 || groupadd --system "$SERVICE_GROUP"
+if getent passwd "$SERVICE_USER" >/dev/null 2>&1; then
+  printf 'Dienstkonto %s wird übernommen.\n' "$SERVICE_USER"
+else
+  useradd \
+    --system \
+    --gid "$SERVICE_GROUP" \
+    --no-create-home \
+    --home-dir "$INSTALL_DIR" \
+    --shell /usr/sbin/nologin \
+    "$SERVICE_USER"
+  ACCOUNT_CREATED=true
+fi
 
 install -d -m 0755 /usr/local/bin /usr/local/etc
 if [ "$INSTALL_MODE" = fresh ]; then
@@ -505,8 +537,13 @@ install -d -m 0755 \
   "$INSTALL_DIR/static/css" \
   "$INSTALL_DIR/static/js"
 install -m 0644 "$SCRIPT_DIR"/bin/*.py "$INSTALL_DIR/bin/"
-install -m 0644 "$SCRIPT_DIR/config/collector.yaml" "$INSTALL_DIR/config/collector.yaml"
-python3 - "$INSTALL_DIR/config/collector.yaml" "$MEDIAMTX_API_URL" "$MEDIAMTX_WEBRTC_URL" <<'PY'
+KEEP_CONFIG=false
+if [ "$REINSTALL" = true ] && [ -f "$INSTALL_DIR/config/collector.yaml" ]; then
+  KEEP_CONFIG=true
+else
+  install -m 0644 "$SCRIPT_DIR/config/collector.yaml" "$INSTALL_DIR/config/collector.yaml"
+fi
+[ "$KEEP_CONFIG" = true ] || python3 - "$INSTALL_DIR/config/collector.yaml" "$MEDIAMTX_API_URL" "$MEDIAMTX_WEBRTC_URL" <<'PY'
 from pathlib import Path
 import json
 import re
@@ -527,12 +564,29 @@ write_build_info "$INSTALL_DIR/REVISION"
 install -m 0644 "$SCRIPT_DIR/static/index.html" "$INSTALL_DIR/static/index.html"
 install -m 0644 "$SCRIPT_DIR"/static/css/*.css "$INSTALL_DIR/static/css/"
 install -m 0644 "$SCRIPT_DIR"/static/js/*.js "$INSTALL_DIR/static/js/"
-chown -R "$SERVICE_USER:$SERVICE_GROUP" "$INSTALL_DIR"
+# Nur die eigenen Dateien; fremde Reste einer Deinstallation bleiben unverändert.
+chown "$SERVICE_USER:$SERVICE_GROUP" "$INSTALL_DIR" "$INSTALL_DIR/config" "$INSTALL_DIR/config/collector.yaml"
+chown -R "$SERVICE_USER:$SERVICE_GROUP" "$INSTALL_DIR/bin" "$INSTALL_DIR/static" \
+  "$INSTALL_DIR/requirements.txt" "$INSTALL_DIR/VERSION"
+[ ! -e "$INSTALL_DIR/REVISION" ] || chown "$SERVICE_USER:$SERVICE_GROUP" "$INSTALL_DIR/REVISION"
 
 runuser -u "$SERVICE_USER" -- env HOME="$INSTALL_DIR" python3 -m venv "$INSTALL_DIR/venv"
 runuser -u "$SERVICE_USER" -- env HOME="$INSTALL_DIR" "$INSTALL_DIR/venv/bin/python" -m pip install \
   --disable-pip-version-check \
   -r "$INSTALL_DIR/requirements.txt"
+
+# root führt den Uninstaller aus; er gehört deshalb root, nicht dem Dienstkonto.
+install -o root -g root -m 0755 "$SCRIPT_DIR/uninstall.sh" "$INSTALL_DIR/uninstall.sh"
+if [ "$ACCOUNT_CREATED" = true ]; then
+  "$INSTALL_DIR/uninstall.sh" --write-marker "$INSTALL_DIR" --account-created
+else
+  "$INSTALL_DIR/uninstall.sh" --write-marker "$INSTALL_DIR" --previous "$MARKER"
+fi
+if [ "$KEEP_CONFIG" = true ]; then
+  runuser -u "$SERVICE_USER" -- "$INSTALL_DIR/venv/bin/python" "$INSTALL_DIR/bin/config_check.py" \
+    --standard "$INSTALL_DIR/config/collector.yaml" >/dev/null || \
+    fail "Die übernommene collector.yaml ist ungültig; Details: mediamtx-monitor --check"
+fi
 
 for unit in mediamtx-api.service mediamtx-collector.service mediamtx-system.service; do
   install -m 0644 "$SCRIPT_DIR/systemd/$unit" "$SERVICE_DIR/$unit"

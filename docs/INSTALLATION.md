@@ -174,8 +174,10 @@ Branches. Fehlt der Branch dort oder im Repository, nennt es das, verwendet
 den Branch ausdrücklich. Es vergleicht Version und Commit mit der Installation
 und aktualisiert, sobald sich eines davon unterscheidet, auch ohne
 Versionserhöhung. Sind beide gleich und hat die Installation keine lokalen
-Änderungen, ändert es nichts. Ein unbekannter Commit oder lokale Änderungen
-eines Dev-Deployments werden einmal durch den geladenen Stand ersetzt. Eine
+Änderungen, ändert es nichts. Ein unbekannter Commit, lokale Änderungen
+eines Dev-Deployments oder eine fehlende Installationsmarke
+([Deinstallation](#deinstallation)) führen einmal zum Ersetzen durch den
+geladenen Stand. Eine
 sehr alte installierte CLI, die nur die Version vergleicht, übernimmt den
 Commit-Vergleich nach einem einmaligen Aufruf der aktuellen CLI aus einem
 Checkout (`sudo ./mediamtx-monitor --upgrade`).
@@ -183,8 +185,8 @@ Checkout (`sudo ./mediamtx-monitor --upgrade`).
 Ablauf: Das Upgrade baut Programmcode und eine neue venv zunächst neben der
 Installation (`…/mediamtx-monitoring-backend.upgrade-*`) und prüft dort
 Abhängigkeiten, Python-Syntax und die vorhandene `collector.yaml`. Erst dann
-tauscht es Programmcode, venv, `VERSION`, `REVISION` und die drei Monitor-Units
-aus und startet nur die Monitor-Dienste neu, die vorher liefen; gestoppte
+tauscht es Programmcode, venv, `VERSION`, `REVISION`, Uninstaller,
+Installationsmarke und die drei Monitor-Units aus und startet nur die Monitor-Dienste neu, die vorher liefen; gestoppte
 Dienste und der Autostart bleiben unverändert. Schlägt der Austausch oder ein
 Neustart fehl, stellt es den vorherigen Stand und die Dienstzustände wieder
 her. Die CLI wird erst nach Erfolg ersetzt. MediaMTX, die `mediamtx.yml`,
@@ -217,11 +219,18 @@ prüft der Befehl nicht. `0.0.0.0` erscheint nie als Browser-Ziel. Nicht
 ermittelbare Werte heißen „unbekannt“ beziehungsweise „nicht prüfbar“.
 
 Der Befehl braucht kein sudo, schreibt nichts, startet keine Dienste und
-maskiert Zugangsdaten in URLs. Er endet mit 0, wenn alles in Ordnung ist,
-sonst mit 1 und konkreten Hinweisen, etwa auf einen inaktiven Dienst, nicht
-erreichbare Komponenten oder veraltete Daten (Streams älter als dreimal das
-Collector-Intervall, mindestens 10 s; Systemdaten älter als dreimal das
-Systemmonitor-Intervall).
+maskiert Zugangsdaten in URLs. Befunde stehen als `Fehler:` oder `Hinweis:`
+am Ende; der Rückgabecode lässt sich in Skripten auswerten:
+
+| Lage | Rückgabecode |
+|---|---|
+| alle Dienste laufen | 0 |
+| Dienst bewusst gestoppt (`inactive`), MediaMTX-API oder Dashboard nicht erreichbar, Daten veraltet | 0 mit Hinweis |
+| Redis nicht erreichbar, ein Dienst `failed` oder im Neustart | 1 |
+| `collector.yaml` fehlt oder ist ungültig, oder ein Dienst endete deshalb mit Exit 2 | 2, mit „Konfiguration ungültig: mediamtx-monitor --check-config“ |
+
+Veraltet heißt: Streams älter als dreimal das Collector-Intervall, mindestens
+10 s; Systemdaten älter als dreimal das Systemmonitor-Intervall.
 
 ## Konfiguration
 
@@ -279,8 +288,8 @@ etwa `mediamtx-monitor:node:node-a:streams:latest` für `node.id: node-a`
 Anwendungen geteilt werden, die eigene Namespaces verwenden.
 
 Werte gelten in zwei Ebenen: Standard im Programm, darüber der Wert in der
-Datei. Ein Abschnitt, der kein Mapping ist, wird zur Laufzeit stillschweigend
-vollständig durch Standards ersetzt; `--check-config` meldet ihn als Fehler.
+Datei. Ein nicht gesetzter optionaler Schlüssel erhält den Standard; ein
+Abschnitt, der kein Mapping ist, ist ein Fehler.
 
 ### Ändern und Wirksamkeit
 
@@ -290,7 +299,7 @@ oder einen Befehl dafür gibt es nicht:
 
 ```bash
 sudo editor /opt/mediamtx-monitoring-backend/config/collector.yaml
-mediamtx-monitor --check-config
+mediamtx-monitor --check
 sudo systemctl restart <betroffene Dienste>
 ```
 
@@ -304,30 +313,35 @@ Die Dienste lesen die Datei nur beim Start:
 | `webrtc_base_url`, `api_server`, `logging`, `frontend` | `mediamtx-api.service` |
 | `redis`, `node` | alle drei Dienste |
 
-Ohne lesbare Datei beenden sich Collector und Systemmonitor; die Monitor-API
-startet nach einer Warnung mit Standards. Deshalb vor und nach jeder Änderung
-prüfen. Zu sichern ist nur die `collector.yaml`; alle übrigen Dateien stellen
+Ist die Datei nicht vorhanden, nicht lesbar oder enthält sie einen Fehler im
+Sinne von `--check`, starten alle drei Dienste nicht: Sie protokollieren die
+Fehler und „Prüfen mit: mediamtx-monitor --check-config“ und enden mit
+Exit 2; systemd startet sie dann nicht erneut (`RestartPreventExitStatus=2`).
+Warnungen verhindern keinen Start. Deshalb vor jedem Neustart prüfen. Zu sichern ist nur die `collector.yaml`; alle übrigen Dateien stellen
 Upgrade oder Installer wieder her.
 
 ### Konfiguration prüfen
 
 ```bash
-mediamtx-monitor --check-config                  # installierte Konfiguration
-mediamtx-monitor --check-config /pfad/datei.yaml # ausdrücklich gewählte Datei
+mediamtx-monitor --check                  # installierte Konfiguration
+mediamtx-monitor --check /pfad/datei.yaml # ausdrücklich gewählte Datei
 ```
 
 Die Prüfung zeigt jeden wirksamen Wert mit Herkunft (`Datei` oder `Default`)
 und den Diensten, die ihn lesen, und benennt Fehler und Warnungen. Sie schreibt
 nichts, startet keine Dienste, ändert MediaMTX nicht und braucht kein Netzwerk;
 im Repository funktioniert sie auch mit `python3 bin/config_check.py DATEI`.
+`--check-config` ist derselbe Befehl.
 
-- **Fehler** (Rückgabecode 1): fehlende oder unlesbare Datei, ungültiges YAML,
+- **Fehler** (Rückgabecode 2): fehlende oder unlesbare Datei, ungültiges YAML,
   doppelte Schlüssel, Abschnitte, die kein Mapping sind, sowie unzulässige
   Werte (falscher Typ, Port außerhalb 1–65535, Intervalle ≤ 0, unbekannte
-  Log-Stufe, ungültige `node.id` oder `webrtc_base_url`).
+  Log-Stufe, ungültige `node.id` oder `webrtc_base_url`). Mit einem solchen
+  Fehler starten die Dienste nicht.
 - **Warnungen** (Rückgabecode 0): unbekannte Schlüssel, die die Dienste
   ignorieren. Fehlende optionale Schlüssel sind kein Fehler.
-- Falsche Parameter: Rückgabecode 2.
+- Falsche Parameter: Rückgabecode 2. Ist die Prüfung selbst nicht möglich,
+  etwa ohne Python-Umgebung der Installation: Rückgabecode 1.
 
 ### Geheimnisse und Berechtigungen
 
@@ -354,9 +368,57 @@ Bekannte Grenzen:
 | `install.sh`, Fresh | legt `mediamtx.yml` aus dem offiziellen Release-Archiv an und setzt dort `api`, `rtsp`, `webrtc` (`true`), `apiAddress` (`127.0.0.1:<API-Port>`), `apiEncryption`, `webrtcAddress` (`:<WebRTC-Port>`), `webrtcEncryption` (`false`); fügt die `__preview__`-Regel vor `all_others` ein; legt `collector.yaml` an |
 | `install.sh`, Reuse | ändert `mediamtx.yml` nicht; legt `collector.yaml` an |
 | `install.sh` bei vorhandener Monitor-Installation | bricht ab, ohne etwas zu überschreiben |
+| `install.sh` nach `--uninstall` ohne `--purge` | übernimmt `collector.yaml` und Dienstkonto unverändert ([Deinstallation](#deinstallation)) |
 | Redis | `install.sh` installiert bzw. aktualisiert `redis-server` per apt und aktiviert den Dienst; die Redis-Konfiguration bleibt unverändert. `mediamtx-monitor --upgrade` führt kein apt aus |
 | `sudo mediamtx-monitor --upgrade` | `collector.yaml` bleibt unverändert; die neue Version prüft sie vorher und bricht ab, wenn sie nicht passt |
-| `sudo ./uninstall.sh` | entfernt das Installationsverzeichnis **einschließlich `collector.yaml`**, das Kommando, die Monitor-Units und das Dienstkonto `mediamtxmon`; MediaMTX (Binary, Unit, `mediamtx.yml`) und Redis bleiben |
+| `sudo mediamtx-monitor --uninstall` | entfernt Programm, venv, Monitor-Units und Kommando; `collector.yaml` und Dienstkonto bleiben |
+| `… --uninstall --purge` | entfernt zusätzlich `collector.yaml`, die JSON-Kopien, die Installationsmarke und das vom Installer angelegte Dienstkonto |
 
-Vor einer Deinstallation die `collector.yaml` sichern, wenn sie später wieder
-gebraucht wird.
+## Deinstallation
+
+```bash
+sudo mediamtx-monitor --uninstall                 # Programm
+sudo mediamtx-monitor --uninstall --purge         # zusätzlich Konfiguration, Daten, Dienstkonto
+sudo mediamtx-monitor --uninstall --purge --yes   # ohne Rückfrage, etwa in Skripten
+```
+
+Ohne Checkout funktioniert dasselbe mit
+`sudo /opt/mediamtx-monitoring-backend/uninstall.sh [--purge] [--yes]`, aus
+einem Checkout mit `sudo ./uninstall.sh`. Der Uninstaller zeigt vorher, was er
+entfernt und was bleibt, und fragt nach; `--yes` ersetzt nur diese Rückfrage.
+
+Was zum Monitor gehört, belegt die Installationsmarke
+`/opt/mediamtx-monitoring-backend/.mediamtx-monitor-install`: Installer und
+Upgrade listen darin jede Datei, die sie geschrieben haben, und ob der
+Installer das Dienstkonto angelegt hat. Entfernt werden nur
+
+- die gelisteten Programmdateien (`bin`, `static`, `venv`, `requirements.txt`,
+  `VERSION`, `REVISION`, `uninstall.sh`), Bytecode in `__pycache__` daneben und
+  der pip-Cache `.cache/pip`, den Installation und Upgrade dort anlegen;
+- die drei Monitor-Units, wenn sie auf `/opt/mediamtx-monitoring-backend`
+  verweisen, und das Kommando `/usr/local/bin/mediamtx-monitor`;
+- mit `--purge` zusätzlich `config/collector.yaml`, die dort unter
+  `output_json_path` eingetragenen JSON-Kopien, sofern sie dem Dienstkonto
+  gehören, die Installationsmarke und das Dienstkonto `mediamtxmon` samt
+  Gruppe, wenn die Marke es als vom Installer angelegt ausweist. Für
+  Installationen, deren Marke erst ein Upgrade geschrieben hat, ist die
+  Herkunft des Kontos nicht belegt; es bleibt dann (`sudo userdel mediamtxmon`
+  entfernt es von Hand).
+
+Alles andere bleibt und wird am Ende aufgelistet: Dateien, die nicht in der
+Marke stehen, Symlinks (der Uninstaller folgt keinem Symlink), Drop-ins unter
+`/etc/systemd/system/<unit>.d` und Units ohne Verweis auf das
+Installationsverzeichnis. Fehlt die Marke oder ist sie beschädigt, löscht er
+nichts. Ältere Installationen erhalten Uninstaller und Marke mit dem nächsten
+`sudo mediamtx-monitor --upgrade`.
+
+MediaMTX (Binary, Unit, `mediamtx.yml`) und Redis bleiben immer erhalten, auch
+wenn der Installer sie eingerichtet hat, ebenso alle Redis-Daten einschließlich
+der Monitor-Schlüssel. Wer diese entfernen will, löscht sie selbst, etwa für
+`node.id: local`:
+`redis-cli --scan --pattern 'mediamtx-monitor:node:local:*' | xargs -r redis-cli del`.
+
+Eine erneute Installation nach `--uninstall` ohne `--purge` übernimmt die
+vorhandene `collector.yaml` unverändert, einschließlich der Endpoints darin,
+und das Dienstkonto. Weil MediaMTX geblieben ist, läuft der Installer dann im
+Reuse-Modus ([MediaMTX-Endpoints](#mediamtx-endpoints)).

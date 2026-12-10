@@ -19,6 +19,7 @@ from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 
 try:
+    from .config_check import require_valid_config
     from .monitoring_config import (
         DEFAULT_CONFIG_PATH,
         build_preview_base_url,
@@ -35,6 +36,7 @@ try:
         stream_snapshot_freshness_key,
     )
 except ImportError:
+    from config_check import require_valid_config
     from monitoring_config import (
         DEFAULT_CONFIG_PATH,
         build_preview_base_url,
@@ -238,6 +240,7 @@ def main() -> None:
     """Run the configured monitoring API server."""
     import uvicorn
 
+    require_valid_config(DEFAULT_CONFIG_PATH)
     server_cfg = load_runtime_config()["api_server"]
     host = server_cfg["listen_host"]
     port = server_cfg["listen_port"]

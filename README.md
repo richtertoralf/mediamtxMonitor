@@ -36,7 +36,8 @@ German.
 - Host metrics: CPU per core including steal and I/O wait, CPU pressure (PSI),
   memory, disk and network.
 - Read-only HTTP API and a versioned Redis contract for other applications.
-- Management command: `mediamtx-monitor --version | --status | --check-config | --upgrade`.
+- Management command: `mediamtx-monitor --help | --version | --status | --check | --upgrade`,
+  with exit codes for scripts.
 
 ## Supported MediaMTX versions and protocols
 
@@ -129,7 +130,7 @@ upgrades leave it unchanged.
 
 ```bash
 sudo editor /opt/mediamtx-monitoring-backend/config/collector.yaml
-mediamtx-monitor --check-config      # effective values with their origin
+mediamtx-monitor --check             # effective values with their origin
 sudo systemctl restart mediamtx-api mediamtx-collector mediamtx-system
 ```
 
@@ -139,11 +140,14 @@ All settings with defaults and which service reads them:
 ## Uninstalling
 
 ```bash
-sudo ./uninstall.sh
+sudo mediamtx-monitor --uninstall           # program; collector.yaml stays
+sudo mediamtx-monitor --uninstall --purge   # also configuration and account
 ```
 
-This removes the monitor including `collector.yaml`, the services and the
-service account. MediaMTX, its configuration and Redis stay installed.
+Both show the affected paths and ask before deleting. Only files the
+installation recorded as its own are removed; anything else stays and is
+listed. MediaMTX and Redis always stay, with their data. Details:
+[Uninstalling](docs/INSTALLATION.md#deinstallation).
 
 ## Interfaces for other applications
 

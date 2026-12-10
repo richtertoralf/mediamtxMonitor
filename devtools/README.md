@@ -102,6 +102,9 @@ Nicht übertragen werden `config/monitor-preview-path.yml` (nur von
 eine eigene Aktualisierung der venv unter
 `/opt/mediamtx-monitoring-backend/venv`, etwa per
 `sudo mediamtx-monitor --upgrade` nach dem Merge.
+Die Installationsmarke bleibt unverändert: Dateien, die ein Dev-Deployment neu
+hinzufügt, entfernt der Uninstaller erst nach dem nächsten Upgrade, vorher
+listet er sie als nicht eindeutig.
 
 ## Release
 
