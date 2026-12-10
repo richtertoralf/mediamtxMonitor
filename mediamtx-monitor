@@ -8,6 +8,9 @@ readonly CLI_PATH="${MEDIAMTX_MONITOR_CLI_PATH:-$DEFAULT_CLI_PATH}"
 readonly DEFAULT_SERVICE_DIR="/etc/systemd/system"
 readonly SERVICE_DIR="${MEDIAMTX_MONITOR_SERVICE_DIR:-$DEFAULT_SERVICE_DIR}"
 readonly REPOSITORY_URL="${MEDIAMTX_MONITOR_REPOSITORY_URL:-https://github.com/richtertoralf/mediamtxMonitor.git}"
+readonly DEFAULT_BRANCH="main"
+# Overrides the branch recorded in REVISION, for example to return to main.
+readonly BRANCH_OVERRIDE="${MEDIAMTX_MONITOR_BRANCH:-}"
 readonly SERVICE_USER="${MEDIAMTX_MONITOR_SERVICE_USER:-mediamtxmon}"
 readonly LEGACY_SERVICE="mediamtx-systeminfo.service"
 readonly LEGACY_PROGRAM_FILE="$INSTALL_DIR/bin/mediamtx_systeminfo.py"
@@ -39,6 +42,10 @@ read_version() {
   printf '%s' "$version"
 }
 
+# REVISION: the installed commit on the first line, then optional build
+# information as key=value lines (branch=NAME, dirty=yes). Older versions
+# read only the first line.
+
 # The installed commit; empty when unknown (installations before REVISION).
 read_revision() {
   local revision_file=$1
@@ -51,12 +58,70 @@ read_revision() {
   return 0
 }
 
+# One key=value field of the build information; empty when missing.
+read_build_field() {
+  local revision_file=$1 key=$2 line
+
+  [ -r "$revision_file" ] || return 0
+  while IFS= read -r line; do
+    if [[ "$line" == "$key="* ]]; then
+      printf '%s' "${line#"$key="}"
+      return 0
+    fi
+  done < "$revision_file"
+  return 0
+}
+
+# Commit, branch and local changes of a REVISION file, e.g. "0123456, main".
+describe_build() {
+  local revision_file=$1 revision branch
+
+  revision=$(read_revision "$revision_file")
+  if [ -z "$revision" ]; then
+    printf 'unknown commit'
+    return 0
+  fi
+  branch=$(read_build_field "$revision_file" branch)
+  printf '%s' "${revision:0:7}"
+  [ -z "$branch" ] || printf ', %s' "$branch"
+  [ "$(read_build_field "$revision_file" dirty)" != yes ] || printf ', local changes'
+}
+
 describe_revision() {
   if [ -n "$1" ]; then
     printf '%s' "${1:0:7}"
   else
     printf 'unknown commit'
   fi
+}
+
+# Branch to upgrade from, set in UPGRADE_BRANCH: MEDIAMTX_MONITOR_BRANCH, else
+# the recorded branch if the repository still has it, else main. A change of
+# branch is always named.
+UPGRADE_BRANCH=""
+select_branch() {
+  local recorded=$1 status=0
+
+  if [ -n "$BRANCH_OVERRIDE" ]; then
+    printf 'Using branch %s (MEDIAMTX_MONITOR_BRANCH).\n' "$BRANCH_OVERRIDE"
+    UPGRADE_BRANCH=$BRANCH_OVERRIDE
+    return 0
+  fi
+  if [ -z "$recorded" ]; then
+    printf 'Branch of the installation is unknown; using %s.\n' "$DEFAULT_BRANCH"
+    UPGRADE_BRANCH=$DEFAULT_BRANCH
+    return 0
+  fi
+  git ls-remote --exit-code --heads "$REPOSITORY_URL" "$recorded" >/dev/null || status=$?
+  case "$status" in
+    0) UPGRADE_BRANCH=$recorded ;;
+    2)
+      printf 'Branch %s of the installation is no longer in the repository; using %s.\n' \
+        "$recorded" "$DEFAULT_BRANCH"
+      UPGRADE_BRANCH=$DEFAULT_BRANCH
+      ;;
+    *) fail "Repository is not reachable: $REPOSITORY_URL" ;;
+  esac
 }
 
 require_upgrade_commands() {
@@ -80,14 +145,14 @@ ACTIVE_SERVICES=()
 # Neue Laufzeit getrennt von der Installation bauen: Programmdateien, eigene
 # venv mit den Abhängigkeiten, VERSION und REVISION.
 build_runtime() {
-  local source_dir=$1 revision=$2 venv_script
+  local source_dir=$1 revision=$2 branch=$3 venv_script
   STAGING_DIR=$(mktemp -d "$INSTALL_DIR.upgrade-XXXXXX")
   chmod 0755 "$STAGING_DIR"
   rsync -rl --exclude='__pycache__/' --exclude='*.pyc' "$source_dir/bin/" "$STAGING_DIR/bin/"
   rsync -rl "$source_dir/static/" "$STAGING_DIR/static/"
   install -m 0644 "$source_dir/requirements.txt" "$STAGING_DIR/requirements.txt"
   install -m 0644 "$source_dir/VERSION" "$STAGING_DIR/VERSION"
-  printf '%s\n' "$revision" > "$STAGING_DIR/REVISION"
+  printf '%s\nbranch=%s\n' "$revision" "$branch" > "$STAGING_DIR/REVISION"
   if [ "$INSTALL_DIR" = "$DEFAULT_INSTALL_DIR" ]; then
     command -v runuser >/dev/null 2>&1 || fail "Required command is missing: runuser"
     chown -R "$SERVICE_USER:$SERVICE_USER" "$STAGING_DIR"
@@ -230,7 +295,7 @@ remove_legacy_system_monitor() {
 
 upgrade() {
   local source_dir installed_version available_version service status
-  local installed_revision available_revision
+  local installed_revision available_revision installed_build installed_dirty branch
 
   [ -d "$INSTALL_DIR" ] || {
     printf 'No existing MediaMTX Monitor installation found.\n' >&2
@@ -242,22 +307,26 @@ upgrade() {
 
   installed_version=$(read_version "$INSTALL_DIR/VERSION")
   installed_revision=$(read_revision "$INSTALL_DIR/REVISION")
+  installed_build=$(describe_build "$INSTALL_DIR/REVISION")
+  installed_dirty=$(read_build_field "$INSTALL_DIR/REVISION" dirty)
   require_upgrade_commands
+  select_branch "$(read_build_field "$INSTALL_DIR/REVISION" branch)"
+  branch=$UPGRADE_BRANCH
 
   TEMP_DIR=$(mktemp -d)
   trap upgrade_cleanup EXIT
   source_dir="$TEMP_DIR/repository"
 
   printf 'Downloading...\n'
-  git clone --depth 1 "$REPOSITORY_URL" "$source_dir" >/dev/null
+  git clone --depth 1 --branch "$branch" "$REPOSITORY_URL" "$source_dir" >/dev/null
   available_version=$(read_version "$source_dir/VERSION")
   available_revision=$(git -C "$source_dir" rev-parse HEAD) || \
     fail "Downloaded commit could not be determined"
   [[ "$available_revision" =~ ^[0-9a-f]{40}$ ]] || \
     fail "Invalid downloaded commit: $available_revision"
 
-  printf 'Installed: %s (%s)\n' "$installed_version" "$(describe_revision "$installed_revision")"
-  printf 'Available: %s (%s)\n\n' "$available_version" "$(describe_revision "$available_revision")"
+  printf 'Installed: %s (%s)\n' "$installed_version" "$installed_build"
+  printf 'Available: %s (%s, %s)\n\n' "$available_version" "$(describe_revision "$available_revision")" "$branch"
   for source_path in bin static requirements.txt mediamtx-monitor; do
     [ -e "$source_dir/$source_path" ] || fail "Downloaded repository is incomplete: $source_path"
   done
@@ -268,14 +337,22 @@ upgrade() {
 
   remove_legacy_system_monitor
   # Version and commit must both match; a merge without a version bump still
-  # updates, and an installation with unknown commit is updated once.
+  # updates, an installation with unknown commit is updated once, and one with
+  # local changes (development deployment) returns to the downloaded state.
   if [ "$installed_version" = "$available_version" ] && \
-     [ "$installed_revision" = "$available_revision" ]; then
+     [ "$installed_revision" = "$available_revision" ] && \
+     [ "$installed_dirty" != yes ]; then
     if [ "$LEGACY_UNIT_REMOVED" -eq 1 ]; then
       systemctl daemon-reload || fail "Failed to reload systemd units"
     fi
+    # Same code from another branch (e.g. a merged and deleted one): record the
+    # branch now followed, so the switch is announced only once.
+    if [ "$(read_build_field "$INSTALL_DIR/REVISION" branch)" != "$branch" ]; then
+      printf '%s\nbranch=%s\n' "$installed_revision" "$branch" > "$INSTALL_DIR/REVISION"
+      installed_build=$(describe_build "$INSTALL_DIR/REVISION")
+    fi
     printf 'MediaMTX Monitor is already up to date: %s (%s)\n' \
-      "$installed_version" "$(describe_revision "$installed_revision")"
+      "$installed_version" "$installed_build"
     return 0
   fi
 
@@ -283,7 +360,7 @@ upgrade() {
   printf 'Service states before upgrade:\n'
   capture_service_states
   printf '\nBuilding new runtime...\n'
-  build_runtime "$source_dir" "$available_revision"
+  build_runtime "$source_dir" "$available_revision" "$branch"
   printf 'Checking new runtime...\n'
   check_runtime
   printf 'Replacing runtime and systemd units...\n'
@@ -304,18 +381,17 @@ upgrade() {
   UPGRADE_DONE=1
   install_cli "$source_dir/mediamtx-monitor"
 
-  printf '\nUpgrade complete: %s (%s) -> %s (%s)\n' \
-    "$installed_version" "$(describe_revision "$installed_revision")" \
-    "$available_version" "$(describe_revision "$available_revision")"
+  printf '\nUpgrade complete: %s (%s) -> %s (%s, %s)\n' \
+    "$installed_version" "$installed_build" \
+    "$available_version" "$(describe_revision "$available_revision")" "$branch"
 }
 
 show_version() {
-  local version revision
+  local version
 
   version=$(read_version "$INSTALL_DIR/VERSION")
-  revision=$(read_revision "$INSTALL_DIR/REVISION")
-  if [ -n "$revision" ]; then
-    printf 'MediaMTX Monitor %s (%s)\n' "$version" "${revision:0:7}"
+  if [ -n "$(read_revision "$INSTALL_DIR/REVISION")" ]; then
+    printf 'MediaMTX Monitor %s (%s)\n' "$version" "$(describe_build "$INSTALL_DIR/REVISION")"
   else
     printf 'MediaMTX Monitor %s\n' "$version"
   fi

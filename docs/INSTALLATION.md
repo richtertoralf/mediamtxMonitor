@@ -161,14 +161,21 @@ MediaMTX und Monitor haben getrennte Versionen und getrennte Upgrade-Wege:
 daran nicht beteiligt. `sudo mediamtx-monitor --upgrade` fasst ausschließlich
 die Monitor-Installation an.
 
-Das Monitor-Upgrade lädt den aktuellen Stand von `main` und vergleicht Version
-und Commit mit der Installation. Es aktualisiert, sobald sich eines davon
-unterscheidet, auch ohne Versionserhöhung; sind beide gleich, ändert es nichts.
-Den installierten Commit speichert es in `REVISION` neben `VERSION`;
-`--version` und `--status` zeigen ihn gekürzt. Eine Installation ohne
-`REVISION` (direkt per `install.sh`) gilt als unbekannter Commit und wird beim
-nächsten Upgrade einmal aktualisiert. Ein Dev-Deployment ändert `REVISION`
-nicht; das nächste Upgrade stellt wieder den Stand von `main` her. Eine
+`REVISION` neben `VERSION` beschreibt den installierten Quellstand: in der
+ersten Zeile den Commit, danach `branch=<name>` und bei lokalen Änderungen
+`dirty=yes`. Installer, Upgrade und Dev-Deployment schreiben sie;
+`--version` und `--status` zeigen etwa `0.9.0 (0123456, main)` oder
+`(0123456, feat/x, local changes)`. Installiert der Installer nicht aus einem
+Git-Checkout, bleibt der Commit unbekannt.
+
+Das Monitor-Upgrade lädt den aktuellen Stand des in `REVISION` genannten
+Branches. Fehlt der Branch dort oder im Repository, nennt es das, verwendet
+`main` und vermerkt diesen Branch in `REVISION`; `sudo MEDIAMTX_MONITOR_BRANCH=main mediamtx-monitor --upgrade` wählt
+den Branch ausdrücklich. Es vergleicht Version und Commit mit der Installation
+und aktualisiert, sobald sich eines davon unterscheidet, auch ohne
+Versionserhöhung. Sind beide gleich und hat die Installation keine lokalen
+Änderungen, ändert es nichts. Ein unbekannter Commit oder lokale Änderungen
+eines Dev-Deployments werden einmal durch den geladenen Stand ersetzt. Eine
 sehr alte installierte CLI, die nur die Version vergleicht, übernimmt den
 Commit-Vergleich nach einem einmaligen Aufruf der aktuellen CLI aus einem
 Checkout (`sudo ./mediamtx-monitor --upgrade`).

@@ -21,6 +21,35 @@ warn() {
   printf 'WARNUNG: %s\n' "$*" >&2
 }
 
+# Git im Checkout als dessen Eigentümer: Als root lehnt git ein fremdes
+# Repository ab (safe.directory).
+git_in_checkout() {
+  local owner
+  owner=$(stat -c %U "$SCRIPT_DIR") || return 1
+  if [ "$owner" = root ]; then
+    git -C "$SCRIPT_DIR" "$@"
+  else
+    runuser -u "$owner" -- git -C "$SCRIPT_DIR" "$@"
+  fi
+}
+
+# REVISION für --version und --upgrade: Commit, Branch und lokale Änderungen
+# des Checkouts (Format: mediamtx-monitor). Ohne git oder Checkout bleibt der
+# Commit unbekannt; das nächste Upgrade aktualisiert dann einmal.
+write_build_info() {
+  local target=$1 commit branch changes
+  command -v git >/dev/null 2>&1 || return 0
+  commit=$(git_in_checkout rev-parse HEAD 2>/dev/null) || return 0
+  [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || return 0
+  branch=$(git_in_checkout symbolic-ref --short -q HEAD 2>/dev/null) || branch=""
+  changes=$(git_in_checkout status --porcelain 2>/dev/null) || changes="unknown"
+  {
+    printf '%s\n' "$commit"
+    [ -z "$branch" ] || printf 'branch=%s\n' "$branch"
+    [ -z "$changes" ] || printf 'dirty=yes\n'
+  } > "$target"
+}
+
 usage() {
   printf 'Verwendung: sudo ./install.sh [--mediamtx-version VERSION] [--mediamtx-api-url URL --mediamtx-webrtc-url URL] [--mediamtx-config DATEI] [--mediamtx-api-port PORT] [--mediamtx-webrtc-port PORT]\n' >&2
 }
@@ -494,6 +523,7 @@ path.write_text(text)
 PY
 install -m 0644 "$SCRIPT_DIR/requirements.txt" "$INSTALL_DIR/requirements.txt"
 install -m 0644 "$SCRIPT_DIR/VERSION" "$INSTALL_DIR/VERSION"
+write_build_info "$INSTALL_DIR/REVISION"
 install -m 0644 "$SCRIPT_DIR/static/index.html" "$INSTALL_DIR/static/index.html"
 install -m 0644 "$SCRIPT_DIR"/static/css/*.css "$INSTALL_DIR/static/css/"
 install -m 0644 "$SCRIPT_DIR"/static/js/*.js "$INSTALL_DIR/static/js/"

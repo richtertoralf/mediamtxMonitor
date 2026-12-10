@@ -69,8 +69,9 @@ kann Dienste neu starten. Übertragen werden:
 ```text
 bin/                  → /opt/mediamtx-monitoring-backend/bin/
 static/               → /opt/mediamtx-monitoring-backend/static/
-config/collector.yaml → /opt/mediamtx-monitoring-backend/config/collector.yaml
+config/collector.yaml → /opt/mediamtx-monitoring-backend/config/collector.yaml (nur wenn sie fehlt)
 VERSION               → /opt/mediamtx-monitoring-backend/VERSION
+Commit, Branch, lokale Änderungen → /opt/mediamtx-monitoring-backend/REVISION
 systemd/mediamtx-api.service       → /etc/systemd/system/mediamtx-api.service
 systemd/mediamtx-collector.service → /etc/systemd/system/mediamtx-collector.service
 systemd/mediamtx-system.service    → /etc/systemd/system/mediamtx-system.service
@@ -78,10 +79,16 @@ systemd/mediamtx-system.service    → /etc/systemd/system/mediamtx-system.servi
 
 `__pycache__/` und `*.pyc` werden ignoriert.
 
-Weicht die installierte `collector.yaml` von der Vorlage des Checkouts ab,
-ersetzt das Skript sie vollständig. Dabei gehen die vom Installer eingetragenen
-Werte (`api_base_url`, `webrtc_base_url`) und alle lokalen Änderungen
-verloren; `--dry-run` zeigt die Abweichung vorher an.
+Die installierte `collector.yaml` gehört dem Betreiber und bleibt unverändert;
+eine Abweichung von der Vorlage zeigt das Skript als Diff unter „nur Hinweis“.
+Fehlt die Datei, legt es sie aus der Vorlage an.
+
+`REVISION` beschreibt danach den Checkout, einschließlich nicht committeter
+oder nicht versionierter Dateien (`dirty=yes`). `mediamtx-monitor --version`
+zeigt damit den tatsächlich installierten Stand, und `--upgrade` ersetzt ein
+Dev-Deployment mit lokalen Änderungen immer; zu `main` führt
+`sudo MEDIAMTX_MONITOR_BRANCH=main mediamtx-monitor --upgrade` zurück
+([Version und Upgrade](../docs/INSTALLATION.md#version-und-upgrade)).
 
 Die drei Monitor-Units werden nur bei inhaltlichen Abweichungen installiert;
 danach lädt das Skript systemd einmal neu. Bei Änderungen an Backend,
