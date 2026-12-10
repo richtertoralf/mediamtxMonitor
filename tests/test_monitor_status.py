@@ -163,6 +163,12 @@ class VersionTests(unittest.TestCase):
             self.assertEqual(read_version(version, revision), "0.8.7 (f6eb1c1)")
             revision.write_text("kein-commit\n", encoding="utf-8")
             self.assertEqual(read_version(version, revision), "0.8.7")
+            revision.write_text("f6eb1c1" + "0" * 33 + "\nbranch=main\n", encoding="utf-8")
+            self.assertEqual(read_version(version, revision), "0.8.7 (f6eb1c1, main)")
+            revision.write_text("f6eb1c1" + "0" * 33 + "\nbranch=feat/x\ndirty=yes\n",
+                                encoding="utf-8")
+            self.assertEqual(read_version(version, revision),
+                             "0.8.7 (f6eb1c1, feat/x, local changes)")
 
 
 class StatusCliTests(unittest.TestCase):

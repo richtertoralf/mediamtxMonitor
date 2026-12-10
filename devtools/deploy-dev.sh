@@ -88,12 +88,36 @@ compare_dir() {
 compare_file() {
     local source="$1"
     local destination="$2"
+    local name="${3:-$(basename "${source}")}"
 
     if [[ ! -f "${destination}" ]]; then
-        echo ">f+++++++++ $(basename "${source}")"
+        echo ">f+++++++++ ${name}"
     elif ! cmp -s "${source}" "${destination}"; then
-        echo ">fc........ $(basename "${source}")"
+        echo ">fc........ ${name}"
     fi
+}
+
+# REVISION im Format von mediamtx-monitor: Commit, Branch und lokale
+# Änderungen des Checkouts. --version zeigt damit den tatsächlich
+# installierten Stand, und --upgrade hält ein Dev-Deployment mit lokalen
+# Änderungen nie für aktuell.
+write_build_info() {
+    local commit branch changes
+
+    commit="$(git -C "${REPO_DIR}" rev-parse HEAD)"
+    branch="$(git -C "${REPO_DIR}" symbolic-ref --short -q HEAD || true)"
+    changes="$(git -C "${REPO_DIR}" status --porcelain)"
+    printf '%s\n' "${commit}"
+    [[ -z "${branch}" ]] || printf 'branch=%s\n' "${branch}"
+    [[ -z "${changes}" ]] || printf 'dirty=yes\n'
+}
+
+BUILD_INFO="$(mktemp)"
+trap 'rm -f -- "${BUILD_INFO}"' EXIT
+write_build_info > "${BUILD_INFO}" || {
+    echo "Fehler: Commit des Checkouts nicht lesbar (git):"
+    echo "  ${REPO_DIR}"
+    exit 1
 }
 
 
@@ -109,10 +133,27 @@ STATIC_CHANGES="$(
         "${TARGET}/static"
 )"
 
-CONFIG_CHANGES="$(
+# collector.yaml gehört dem Betreiber: nur anlegen, wenn sie fehlt. Eine
+# Abweichung von der Vorlage wird gezeigt, aber nicht übernommen.
+CONFIG_CHANGES=""
+CONFIG_NOTE=""
+if [[ ! -f "${TARGET}/config/collector.yaml" ]]; then
+    CONFIG_CHANGES=">f+++++++++ collector.yaml"
+elif ! cmp -s "${REPO_DIR}/config/collector.yaml" "${TARGET}/config/collector.yaml"; then
+    CONFIG_NOTE="$(
+        diff -u \
+            --label "installiert: ${TARGET}/config/collector.yaml" \
+            --label "Vorlage: config/collector.yaml" \
+            "${TARGET}/config/collector.yaml" \
+            "${REPO_DIR}/config/collector.yaml" || true
+    )"
+fi
+
+REVISION_CHANGES="$(
     compare_file \
-        "${REPO_DIR}/config/collector.yaml" \
-        "${TARGET}/config/collector.yaml"
+        "${BUILD_INFO}" \
+        "${TARGET}/REVISION" \
+        REVISION
 )"
 
 VERSION_CHANGES="$(
@@ -129,10 +170,17 @@ for unit in "${MONITOR_UNITS[@]}"; do
 done
 
 
+if [[ -n "${CONFIG_NOTE}" ]]; then
+    echo
+    echo "--- config/collector.yaml (nur Hinweis, wird nicht übernommen)"
+    printf '%s\n' "${CONFIG_NOTE}"
+fi
+
 if [[ -z "${BIN_CHANGES}" &&
       -z "${STATIC_CHANGES}" &&
       -z "${CONFIG_CHANGES}" &&
       -z "${VERSION_CHANGES}" &&
+      -z "${REVISION_CHANGES}" &&
       ${#UNIT_CHANGES[@]} -eq 0 ]]; then
 
     echo "Keine deploybaren Änderungen gefunden."
@@ -158,6 +206,12 @@ fi
 if [[ -n "${VERSION_CHANGES}" ]]; then
     echo "--- VERSION"
     printf '%s\n' "${VERSION_CHANGES}"
+    echo
+fi
+
+if [[ -n "${REVISION_CHANGES}" ]]; then
+    echo "--- REVISION"
+    sed 's/^/    /' "${BUILD_INFO}"
     echo
 fi
 
@@ -222,6 +276,15 @@ if [[ -n "${VERSION_CHANGES}" ]]; then
         -m 0644 \
         "${REPO_DIR}/VERSION" \
         "${TARGET}/VERSION"
+fi
+
+if [[ -n "${REVISION_CHANGES}" ]]; then
+    sudo install \
+        -o mediamtxmon \
+        -g mediamtxmon \
+        -m 0644 \
+        "${BUILD_INFO}" \
+        "${TARGET}/REVISION"
 fi
 
 if (( ${#UNIT_CHANGES[@]} > 0 )); then

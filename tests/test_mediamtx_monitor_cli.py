@@ -41,6 +41,12 @@ if [[ "$1" == "-C" && "$3" == "rev-parse" ]]; then
   printf '%s\n' "${FAKE_REVISION:-1111111111111111111111111111111111111111}"
   exit 0
 fi
+if [[ "$1" == "ls-remote" ]]; then
+  [[ -z "${FAKE_LS_REMOTE_ERROR:-}" ]] || exit 128
+  # Branches the fake repository has; ls-remote --exit-code returns 2 otherwise.
+  [[ " ${FAKE_BRANCHES:-main} " == *" ${@: -1} "* ]] || exit 2
+  exit 0
+fi
 destination="${@: -1}"
 cp -a "$FAKE_REPOSITORY" "$destination"
 """,
@@ -193,7 +199,8 @@ exec /usr/bin/python3 "$@"
         result = self._run("--upgrade")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Installed: 0.1.0 (1111111)", result.stdout)
-        self.assertIn("already up to date: 0.1.0 (1111111)", result.stdout)
+        # An installation without branch records the branch it now follows.
+        self.assertIn("already up to date: 0.1.0 (1111111, main)", result.stdout)
         self.assertTrue((self.install_dir / "bin/old.py").exists())
         log = self.log_file.read_text(encoding="utf-8")
         self.assertNotIn("python -m pip install", log)
@@ -224,11 +231,14 @@ exec /usr/bin/python3 "$@"
         self.assertIn(f"systemctl restart {' '.join(SERVICES)}", log)
         for service in SERVICES:
             self.assertIn(f"systemctl is-active {service}", log)
+        self.assertIn("Branch of the installation is unknown; using main.", result.stdout)
+        self.assertIn("git clone --depth 1 --branch main", log)
         self.assertIn(
-            "Upgrade complete: 0.1.0 (unknown commit) -> 0.1.1 (1111111)", result.stdout
+            "Upgrade complete: 0.1.0 (unknown commit) -> 0.1.1 (1111111, main)", result.stdout
         )
         self.assertEqual(
-            (self.install_dir / "REVISION").read_text(encoding="utf-8"), "1" * 40 + "\n"
+            (self.install_dir / "REVISION").read_text(encoding="utf-8"),
+            "1" * 40 + "\nbranch=main\n",
         )
 
     def test_same_version_with_new_commit_updates(self) -> None:
@@ -237,9 +247,10 @@ exec /usr/bin/python3 "$@"
         result = self._run("--upgrade")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((self.install_dir / "bin/new.py").is_file())
-        self.assertIn("Upgrade complete: 0.1.0 (aaaaaaa) -> 0.1.0 (1111111)", result.stdout)
+        self.assertIn("Upgrade complete: 0.1.0 (aaaaaaa) -> 0.1.0 (1111111, main)", result.stdout)
         self.assertEqual(
-            (self.install_dir / "REVISION").read_text(encoding="utf-8"), "1" * 40 + "\n"
+            (self.install_dir / "REVISION").read_text(encoding="utf-8"),
+            "1" * 40 + "\nbranch=main\n",
         )
         self.assertIn(f"systemctl restart {' '.join(SERVICES)}", self.log_file.read_text())
 
@@ -252,7 +263,8 @@ exec /usr/bin/python3 "$@"
         self.assertIn("Upgrade complete", first.stdout)
         second = self._run("--upgrade")
         self.assertEqual(second.returncode, 0, second.stderr)
-        self.assertIn("already up to date: 0.1.0 (1111111)", second.stdout)
+        self.assertIn("already up to date: 0.1.0 (1111111, main)", second.stdout)
+        self.assertNotIn("Branch of the installation is unknown", second.stdout)
 
     def test_invalid_downloaded_commit_aborts_before_changes(self) -> None:
         self._create_installation()
@@ -268,6 +280,91 @@ exec /usr/bin/python3 "$@"
         result = self._run("--version")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "MediaMTX Monitor 2.3.4 (0123456)\n")
+
+    def _write_revision(self, *lines: str) -> None:
+        (self.install_dir / "REVISION").write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+
+    def test_version_shows_branch_and_local_changes(self) -> None:
+        self._create_installation("2.3.4")
+        self._write_revision("0123456789" * 4, "branch=feat/x", "dirty=yes")
+        result = self._run("--version")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "MediaMTX Monitor 2.3.4 (0123456, feat/x, local changes)\n")
+
+    def test_upgrade_follows_the_recorded_branch(self) -> None:
+        self._create_installation("0.1.0")
+        self._write_revision("a" * 40, "branch=feat/x")
+        self._create_source("0.1.0")
+        self.env["FAKE_BRANCHES"] = "main feat/x"
+        result = self._run("--upgrade")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("using main", result.stdout)
+        self.assertIn("git clone --depth 1 --branch feat/x", self.log_file.read_text())
+        self.assertIn("-> 0.1.0 (1111111, feat/x)", result.stdout)
+        self.assertEqual((self.install_dir / "REVISION").read_text(encoding="utf-8"),
+                         "1" * 40 + "\nbranch=feat/x\n")
+
+    def test_removed_branch_returns_to_main_and_says_so(self) -> None:
+        self._create_installation("0.1.0")
+        self._write_revision("a" * 40, "branch=feat/merged")
+        self._create_source("0.1.0")
+        result = self._run("--upgrade")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Branch feat/merged of the installation is no longer in the repository; "
+                      "using main.", result.stdout)
+        self.assertIn("git clone --depth 1 --branch main", self.log_file.read_text())
+
+    def test_same_commit_from_main_records_main_once(self) -> None:
+        self._create_installation("0.1.0")
+        self._write_revision("1" * 40, "branch=feat/merged")
+        self._create_source("0.1.0")
+        first = self._run("--upgrade")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertIn("no longer in the repository; using main.", first.stdout)
+        self.assertIn("already up to date: 0.1.0 (1111111, main)", first.stdout)
+        self.assertTrue((self.install_dir / "bin/old.py").exists())
+        self.assertEqual((self.install_dir / "REVISION").read_text(encoding="utf-8"),
+                         "1" * 40 + "\nbranch=main\n")
+        second = self._run("--upgrade")
+        self.assertNotIn("using main", second.stdout)
+
+    def test_branch_override_wins_and_is_named(self) -> None:
+        self._create_installation("0.1.0")
+        self._write_revision("a" * 40, "branch=feat/x")
+        self._create_source("0.1.0")
+        self.env.update({"FAKE_BRANCHES": "main feat/x", "MEDIAMTX_MONITOR_BRANCH": "main"})
+        result = self._run("--upgrade")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Using branch main (MEDIAMTX_MONITOR_BRANCH).", result.stdout)
+        log = self.log_file.read_text()
+        self.assertNotIn("ls-remote", log)
+        self.assertIn("git clone --depth 1 --branch main", log)
+
+    def test_unreachable_repository_aborts_before_changes(self) -> None:
+        self._create_installation("0.1.0")
+        self._write_revision("a" * 40, "branch=main")
+        self._create_source("0.1.0")
+        self.env["FAKE_LS_REMOTE_ERROR"] = "yes"
+        result = self._run("--upgrade")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Repository is not reachable", result.stderr)
+        self.assertNotIn("git clone", self.log_file.read_text())
+        self.assertTrue((self.install_dir / "bin/old.py").exists())
+
+    def test_local_changes_are_replaced_even_with_the_same_commit(self) -> None:
+        # A development deployment with local changes is never "up to date".
+        self._create_installation("0.1.0")
+        self._write_revision("1" * 40, "branch=main", "dirty=yes")
+        self._create_source("0.1.0")
+        result = self._run("--upgrade")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Installed: 0.1.0 (1111111, main, local changes)", result.stdout)
+        self.assertNotIn("already up to date", result.stdout)
+        self.assertTrue((self.install_dir / "bin/new.py").is_file())
+        self.assertEqual((self.install_dir / "REVISION").read_text(encoding="utf-8"),
+                         "1" * 40 + "\nbranch=main\n")
+        again = self._run("--upgrade")
+        self.assertIn("already up to date: 0.1.0 (1111111, main)", again.stdout)
 
     def test_upgrade_removes_active_legacy_system_monitor(self) -> None:
         self._create_installation()

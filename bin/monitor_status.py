@@ -63,18 +63,30 @@ PROBE_TIMEOUT_SECONDS = 2.0
 def read_version(
     path: Path = VERSION_PATH, revision_path: Path = REVISION_PATH
 ) -> Optional[str]:
-    """Return the installed version plus the short commit written by --upgrade."""
+    """Return the installed version with commit, branch and local changes.
+
+    ``REVISION`` holds the commit on its first line and optional ``key=value``
+    lines (``branch``, ``dirty``), written by install, upgrade and the
+    development deployment.
+    """
     try:
         version = path.read_text(encoding="utf-8").strip() or None
     except OSError:
         return None
     try:
-        revision = revision_path.read_text(encoding="utf-8").strip()
+        lines = revision_path.read_text(encoding="utf-8").splitlines()
     except OSError:
-        revision = ""
-    if version and re.fullmatch(r"[0-9a-f]{40}", revision):
-        return f"{version} ({revision[:7]})"
-    return version
+        lines = []
+    revision = lines[0].strip() if lines else ""
+    if not version or not re.fullmatch(r"[0-9a-f]{40}", revision):
+        return version
+    fields = dict(line.split("=", 1) for line in lines[1:] if "=" in line)
+    build = [revision[:7]]
+    if fields.get("branch"):
+        build.append(fields["branch"])
+    if fields.get("dirty") == "yes":
+        build.append("local changes")
+    return f"{version} ({', '.join(build)})"
 
 
 def service_state(unit: str) -> str:

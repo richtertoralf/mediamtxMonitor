@@ -53,6 +53,50 @@ class InstallLifecycleTests(unittest.TestCase):
         self.assertEqual(result.count("__preview__"), 1)
         self.assertLess(result.index("__preview__"), result.index("  all_others:"))
 
+    def _run_build_info(self, checkout: Path, target: Path, fake_bin: Path) -> None:
+        """Run the installer's build information functions on a checkout."""
+        lines = self.source.splitlines()
+        start = next(i for i, line in enumerate(lines) if line.startswith("git_in_checkout() {"))
+        end = next(i for i in range(start, len(lines))
+                   if lines[i] == "}" and lines[i - 1].strip() == "} > \"$target\"")
+        functions = "\n".join(lines[start:end + 1])
+        subprocess.run(
+            ["bash", "-c", f'set -euo pipefail\n{functions}\nSCRIPT_DIR="$1"\nwrite_build_info "$2"',
+             "test", str(checkout), str(target)],
+            check=True, env={"PATH": f"{fake_bin}:/usr/bin:/bin", "HOME": str(checkout.parent)},
+        )
+
+    def test_install_records_commit_branch_and_local_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fake_bin = root / "fake-bin"
+            fake_bin.mkdir()
+            # Tests do not run as root; the fake runs the command as is.
+            (fake_bin / "runuser").write_text(
+                '#!/usr/bin/env bash\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n')
+            (fake_bin / "runuser").chmod(0o755)
+            checkout = root / "checkout"
+            checkout.mkdir()
+            (checkout / "VERSION").write_text("0.9.0\n")
+            git = ["git", "-C", str(checkout), "-c", "user.name=Test",
+                   "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"]
+            target = root / "REVISION"
+
+            self._run_build_info(checkout, target, fake_bin)
+            self.assertFalse(target.exists(), "outside a checkout the commit stays unknown")
+
+            for arguments in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "x"]):
+                subprocess.run(git + arguments, check=True, capture_output=True)
+            commit = subprocess.run(git + ["rev-parse", "HEAD"], check=True,
+                                    capture_output=True, text=True).stdout.strip()
+            self._run_build_info(checkout, target, fake_bin)
+            self.assertEqual(target.read_text(), f"{commit}\nbranch=main\n")
+
+            (checkout / "local.txt").write_text("x\n")
+            self._run_build_info(checkout, target, fake_bin)
+            self.assertEqual(target.read_text(), f"{commit}\nbranch=main\ndirty=yes\n")
+            self.assertIn('write_build_info "$INSTALL_DIR/REVISION"', self.source)
+
     def test_reuse_checks_shared_mediamtx_without_writing_it(self):
         self.assertIn('INSTALL_MODE=reuse', self.source)
         self.assertIn('path_mediamtx="$(command -v mediamtx', self.source)
