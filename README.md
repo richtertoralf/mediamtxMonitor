@@ -27,8 +27,10 @@ German.
 - Bitrates and protocol-native transport metrics with short histories and
   10 s / 60 s event windows, deepest for SRT.
 - Forward destinations with a transmission check: MediaMTX state plus growing
-  outbound bytes.
+  outbound bytes. The dashboard shows LIVE only with this evidence.
 - Recording status per path as reported by MediaMTX 1.22 or newer (REC).
+- Distinct dashboard states for a stopped stream (the card stays with the time
+  of loss), stale collector data and a lost browser connection.
 - Optional low-bandwidth browser preview per stream over WebRTC; MediaMTX
   starts an FFmpeg transcoder only while a preview is open.
 - Host metrics: CPU per core including steal and I/O wait, CPU pressure (PSI),

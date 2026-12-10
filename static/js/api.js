@@ -1,28 +1,38 @@
 /**
- * 📡 API-Modul zur Abfrage von Streamdaten vom FastAPI-Backend
- * 
- * Diese Funktion ruft den Endpunkt `/api/streams` auf und gibt ein JSON-Objekt zurück:
- * {
- *   streams: [...],                 // Liste der aktuellen Streams
- *   collected_at: Number | null,    // Zeitpunkt des letzten Collector-Snapshots
- *   snapshot_refresh_ms: Number,   // Intervall für Snapshot-Reload
- *   streamlist_refresh_ms: Number, // Intervall für Streamliste
- *   monitor_version: String | null // Version des MediaMTX Monitor
- * }
- * 
- * @returns {Promise<Object>} - Datenobjekt oder leeres Fallback-Objekt bei Fehlern
+ * MediaMTX Monitor - Abruf der Streamdaten von der Monitor-API.
+ *
+ * `fetchStreamsFromApi` liefert die Antwort von `/api/streams` oder wirft einen
+ * `MonitorApiError`. Ein Abruffehler ist nie eine leere Streamliste: Der
+ * Aufrufer behält den letzten Stand und kennzeichnet ihn als veraltet.
  */
-export async function fetchStreamsFromApi() {
+
+/** Abruf gescheitert: `status` ist der HTTP-Status oder null ohne Antwort. */
+export class MonitorApiError extends Error {
+  constructor(message, status = null) {
+    super(message);
+    this.name = "MonitorApiError";
+    this.status = status;
+  }
+}
+
+/** Antwort bleibt höchstens so lange offen, damit ein Ausfall sichtbar wird. */
+const REQUEST_TIMEOUT_MS = 5000;
+
+export async function fetchStreamsFromApi(fetchImpl = globalThis.fetch) {
+  let response;
   try {
-    const res = await fetch("/api/streams");
-    if (!res.ok) throw new Error(`API antwortete mit Status ${res.status}`);
-    const data = await res.json();
-    return data;
-  } catch (err) {
-    console.error("❌ Fehler beim API-Fetch:", err);
-    return {
-      streams: [],
-      streamlist_refresh_ms: 1000
-    };
+    // Browsers without AbortSignal.timeout fall back to their own network timeout.
+    const signal = typeof globalThis.AbortSignal?.timeout === "function" ? AbortSignal.timeout(REQUEST_TIMEOUT_MS) : undefined;
+    response = await fetchImpl("/api/streams", {signal});
+  } catch (error) {
+    throw new MonitorApiError(`Monitor nicht erreichbar: ${error?.message || error}`);
+  }
+  if (!response.ok) {
+    throw new MonitorApiError(`Monitor-API antwortete mit HTTP ${response.status}`, response.status);
+  }
+  try {
+    return await response.json();
+  } catch (error) {
+    throw new MonitorApiError(`Ungültige Antwort der Monitor-API: ${error?.message || error}`, response.status);
   }
 }

@@ -215,6 +215,11 @@ class PollCache:
         default_factory=dict
     )
     lifecycle_keys_seen: set[str] = field(default_factory=set)
+    # Journal state: running paths of the last snapshot (None before the first),
+    # time of the last written snapshot and whether its expiry was logged.
+    running_paths: Optional[set[str]] = None
+    snapshot_collected_at: Optional[float] = None
+    snapshot_expiry_logged: bool = False
 
 
 poll_cache = PollCache()
@@ -596,6 +601,62 @@ def native_count(path: Dict[str, Any], field: str) -> Optional[int]:
     return value if type(value) is int and value >= 0 else None
 
 
+def _log_path_transitions(streams: list[Dict[str, Any]]) -> None:
+    """Log when a visible path starts or stops running, once per change.
+
+    Running means MediaMTX reports the path as ``available`` and ``online``,
+    the same condition the dashboard uses. The first snapshot after a start
+    logs the paths already running.
+    """
+    running = {
+        str(stream.get("name", "")): stream
+        for stream in streams
+        if stream.get("available") is True and stream.get("online") is True
+    }
+    previous = poll_cache.running_paths or set()
+    for name in sorted(running.keys() - previous):
+        source = running[name].get("source") or {}
+        logging.info("Pfad %s bereit (Quelle %s)", name, source.get("type") or "unbekannt")
+    for name in sorted(previous - running.keys()):
+        logging.info("Pfad %s nicht mehr bereit", name)
+    poll_cache.running_paths = set(running)
+
+
+def _snapshot_window_seconds() -> float:
+    """Time without a written snapshot after which the journal reports it."""
+    return VALIDITY_INTERVALS * INTERVAL
+
+
+def _log_snapshot_expiry(now: float) -> None:
+    """Log once when no snapshot was written for longer than its validity."""
+    last = poll_cache.snapshot_collected_at
+    if last is None or poll_cache.snapshot_expiry_logged:
+        return
+    if now - last <= _snapshot_window_seconds():
+        return
+    poll_cache.snapshot_expiry_logged = True
+    logging.warning(
+        "Snapshot seit %.0f s nicht aktualisiert; Dashboard und Redis-Konsumenten "
+        "sehen einen veralteten Stand.",
+        now - last,
+    )
+
+
+def _log_snapshot_written(collected_at: float) -> None:
+    """Log the end of a gap without snapshots, also one a blocked cycle caused."""
+    last = poll_cache.snapshot_collected_at
+    if last is not None and (
+        poll_cache.snapshot_expiry_logged
+        or collected_at - last > _snapshot_window_seconds()
+    ):
+        logging.info(
+            "Snapshot wieder aktuell nach %.0f s ohne Aktualisierung.",
+            collected_at - last,
+        )
+    poll_cache.snapshot_collected_at = collected_at
+    poll_cache.snapshot_expiry_logged = False
+
+
 def _forward_window_seconds() -> float:
     return VALIDITY_INTERVALS * COLLECTOR_CFG["forward_refresh_seconds"]
 
@@ -775,6 +836,7 @@ def collect_and_store() -> Dict[str, float]:
         return items
 
     now = time.time()
+    _log_snapshot_expiry(now)
     try:
         info = cycle_fetch("/v3/info", required=True)
     except MediaMTXError as exc:
@@ -1161,6 +1223,7 @@ def collect_and_store() -> Dict[str, float]:
         mediamtx_version=mediamtx_version,
         mediamtx_started=mediamtx_started,
     )
+    _log_path_transitions(aggregated)
     snapshot_started = time.perf_counter()
     try:
         # One transaction keeps snapshot and meta coherent for MGET readers.
@@ -1170,9 +1233,8 @@ def collect_and_store() -> Dict[str, float]:
             preview_paths_key(REDIS_KEY): preview_count,
             stream_snapshot_meta_key(REDIS_KEY): meta,
         })
-        logging.info(
-            f"✅ {len(aggregated)} Pfade in Redis gespeichert (Key: {REDIS_KEY})."
-        )
+        logging.debug("%d Pfade in Redis gespeichert (Key: %s).", len(aggregated), REDIS_KEY)
+        _log_snapshot_written(collected_at)
     except Exception as e:
         logging.error(f"❌ Redis-Fehler beim Schreiben von {REDIS_KEY}: {e}")
     finally:
@@ -1188,7 +1250,7 @@ def collect_and_store() -> Dict[str, float]:
             poll_cache.next_output_write = (
                 now + COLLECTOR_CFG["output_refresh_seconds"]
             )
-            logging.info(f"💾 JSON gespeichert unter {JSON_OUTPUT_PATH}")
+            logging.debug("JSON gespeichert unter %s", JSON_OUTPUT_PATH)
         except Exception as e:
             logging.error(f"❌ Fehler beim Schreiben der JSON-Datei: {e}")
 

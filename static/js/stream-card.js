@@ -3,10 +3,12 @@
  *
  * Composes stream panels and updates cards while preserving preview iframes.
  * A preview runs only after the viewer ticks "Vorschau anzeigen" on a card.
+ * A card whose stream stopped running carries `lostSince` (collector time of
+ * the first snapshot without it) and shows "KEIN STREAM seit" until it returns.
  */
 
 import {connectionTotal} from "./connection-metrics.js";
-import {escapeHtml, firstAvailable, formatBytes, formatConnectionAge, formatRelativeTime, formatUntil} from "./format-utils.js";
+import {escapeHtml, firstAvailable, formatBytes, formatClock, formatConnectionAge, formatRelativeTime, formatUntil} from "./format-utils.js";
 import {metric, renderConnectionHeading, renderMetrics} from "./metric-grid.js";
 import {renderMedia} from "./media-tracks.js";
 import {renderHlsMuxer, renderNonSrtMetrics, renderPathMetrics} from "./protocol-metrics.js";
@@ -138,10 +140,19 @@ function buildPreviewIframeSrc(streamName, webrtcBaseUrl) {
 function updatePreview(card) {
   const preview = card?.querySelector(".preview-frame");
   if (!preview) return;
-  const {stream, webrtcBaseUrl} = card.previewContext || {};
+  const {stream, webrtcBaseUrl, lostSince} = card.previewContext || {};
   const wanted = card.querySelector(".preview-toggle")?.checked === true;
+  const lost = lostSince != null && !isStreamActive(stream);
+  const missing = lost || stream?.available === false;
   preview.setAttribute("title", `Preview: ${stream?.name || ""}`);
-  const wantedSrc = !wanted || stream?.available === false
+  // A pause sign instead of an empty or frozen frame; the preview restarts by
+  // itself when the stream returns, because the ticked box stays on the card.
+  const paused = card.querySelector(".preview-paused");
+  if (paused) {
+    paused.hidden = !(wanted && missing);
+    paused.textContent = lost ? `Kein Stream seit ${formatClock(lostSince)}` : "Kein Stream";
+  }
+  const wantedSrc = !wanted || missing
     ? null
     : buildPreviewIframeSrc(stream?.name, webrtcBaseUrl);
   const currentSrc = preview.getAttribute("src");
@@ -187,8 +198,8 @@ function renderForwardMetrics(destination) {
 /**
  * Render one MediaMTX forward destination as a permanent OUT block.
  *
- * Only a forward with evidence of data flowing (isForwardSending) carries
- * the LIVE tally; any other state is shown as text only.
+ * Only a forward with transmission evidence (isForwardSending) carries the
+ * LIVE tally; any other state is shown as text only.
  */
 export function renderForwardDestination(destination, index = 0) {
   const type = destination?.type;
@@ -242,13 +253,12 @@ export function isForwardAnomalous(destination) {
 }
 
 /**
- * Evidence for an outgoing transmission: MediaMTX reports the forward as
- * forwarding and measured a data rate above zero. Only this state carries the
- * LIVE tally; an unknown rate is not evidence.
+ * Evidence for an outgoing transmission: the collector's `transmission`
+ * status, the same one Redis consumers read. Only `sending` carries the LIVE
+ * tally; `not_sending`, `unknown` and a missing status are no evidence.
  */
 export function isForwardSending(destination) {
-  return destination?.state === "forwarding"
-    && typeof destination?.bitrate_mbps === "number" && destination.bitrate_mbps > 0;
+  return destination?.transmission?.status === "sending";
 }
 
 function renderHeaderBadges(stream) {
@@ -274,11 +284,27 @@ function renderHeaderBadges(stream) {
   return badges.join("");
 }
 
-function renderHeaderContent(stream) {
+function renderHeaderStatus(stream, lostSince) {
+  const active = isStreamActive(stream);
+  if (!active && lostSince != null) {
+    return {
+      className: " stream-status-lost",
+      text: `KEIN STREAM seit ${escapeHtml(formatClock(lostSince))}`,
+      action: '<button type="button" class="stream-dismiss" title="Karte ausblenden; sie erscheint wieder, wenn der Stream zurückkehrt">Ausblenden</button>',
+    };
+  }
+  const since = active ? formatConnectionAge(stream?.availableTime) : null;
+  return {
+    className: active ? "" : " stream-status-idle",
+    text: `${active ? "AKTIV" : "INAKTIV"}${since ? ` seit ${escapeHtml(since)}` : ""}`,
+    action: "",
+  };
+}
+
+function renderHeaderContent(stream, lostSince = null) {
   const outCount = (stream?.readers?.length || 0)
     + (stream?.forwardDestinations?.length || 0);
-  const active = isStreamActive(stream);
-  const since = active ? formatConnectionAge(stream?.availableTime) : null;
+  const status = renderHeaderStatus(stream, lostSince);
   const times = [
     stream?.availableTime ? `verfügbar seit ${stream.availableTime}` : null,
     stream?.onlineTime ? `online seit ${stream.onlineTime}` : null,
@@ -289,8 +315,8 @@ function renderHeaderContent(stream) {
     : "";
   return `
     <div class="stream-name">${escapeHtml(stream?.name || "—")}${rule}${renderHeaderBadges(stream)}</div>
-    <div class="stream-status${active ? "" : " stream-status-idle"}"${times ? ` title="${escapeHtml(times)}"` : ""}>
-      <span class="live-dot"></span>${active ? "AKTIV" : "INAKTIV"}${since ? ` seit ${escapeHtml(since)}` : ""} · ${outCount} OUT
+    <div class="stream-status${status.className}"${times ? ` title="${escapeHtml(times)}"` : ""}>
+      <span class="live-dot"></span>${status.text} · ${outCount} OUT${status.action}
     </div>
   `;
 }
@@ -309,6 +335,7 @@ function renderCenterContent(stream) {
       allow="autoplay"
       referrerpolicy="no-referrer">
     </iframe>
+    <div class="preview-paused" hidden></div>
     <div class="media-summary">${renderMedia(stream)}</div>
   `;
 }
@@ -330,11 +357,11 @@ function renderRightContent(stream) {
 }
 
 /** Render a complete stream card with a fixed semantic three-part flow. */
-export function renderStreamCard(stream, webrtcBaseUrl = "") {
+export function renderStreamCard(stream, webrtcBaseUrl = "", {lostSince = null} = {}) {
   const card = document.createElement("article");
   card.className = "stream-card";
   card.innerHTML = `
-    <header class="stream-header">${renderHeaderContent(stream)}</header>
+    <header class="stream-header">${renderHeaderContent(stream, lostSince)}</header>
     <div class="stream-flow">
       ${renderStreamLeft(stream)}
       <section class="stream-center flow-panel" aria-label="Preview und Media">
@@ -346,7 +373,7 @@ export function renderStreamCard(stream, webrtcBaseUrl = "") {
     </div>
   `;
 
-  card.previewContext = {stream, webrtcBaseUrl};
+  card.previewContext = {stream, webrtcBaseUrl, lostSince};
   card.querySelector(".preview-toggle")
     ?.addEventListener("change", () => updatePreview(card));
   updatePreview(card);
@@ -354,16 +381,16 @@ export function renderStreamCard(stream, webrtcBaseUrl = "") {
 }
 
 /** Update changing metrics while preserving the existing preview iframe. */
-export function updateStreamCard(card, stream, webrtcBaseUrl = "") {
+export function updateStreamCard(card, stream, webrtcBaseUrl = "", {lostSince = null} = {}) {
   const header = card.querySelector(".stream-header");
   const left = card.querySelector(".stream-left");
   const media = card.querySelector(".media-summary");
   const right = card.querySelector(".stream-right");
 
-  if (header) header.innerHTML = renderHeaderContent(stream);
+  if (header) header.innerHTML = renderHeaderContent(stream, lostSince);
   if (left) left.outerHTML = renderStreamLeft(stream);
   if (media) media.innerHTML = renderMedia(stream);
   if (right) right.innerHTML = renderRightContent(stream);
-  card.previewContext = {stream, webrtcBaseUrl};
+  card.previewContext = {stream, webrtcBaseUrl, lostSince};
   updatePreview(card);
 }
