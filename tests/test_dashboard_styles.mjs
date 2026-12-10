@@ -41,9 +41,10 @@ assert.match(rule(".metric dd"), /min-width: 0/);
 assert.match(rule(".panel-title"), /font-size: var\(--rp-size-xs\)/);
 assert.match(rule(".panel-title"), /font-weight: 600/);
 
-// Fault block (#66) below the top bar: state colour for text and frame, surface at most 10 %.
+// Fault block (#66) below the top bar and the "Was sendet" bar (#70), so the bar
+// keeps its position: state colour for text and frame, surface at most 10 %.
 const html = await readFile(new URL("../static/index.html", import.meta.url), "utf8");
-assert.match(html, /<\/header>\s*<div id="fault" class="fault-block" role="alert" hidden><\/div>/);
+assert.match(html, /<\/header>\s*<div id="tally-bar"[^>]*><\/div>\s*<div id="fault" class="fault-block" role="alert" hidden><\/div>/);
 for (const [selector, colour] of [[".fault-error", "status-critical"], [".fault-warning", "status-warning"]]) {
   assert.match(rule(selector), new RegExp(`color: var\\(--${colour}\\)`));
   assert.match(rule(selector), new RegExp(`background: color-mix\\(in srgb, var\\(--${colour}\\) 10%, transparent\\)`));
@@ -56,6 +57,17 @@ assert.match(rule(".kv-grid"), /repeat\(auto-fill, minmax\(max\(260px, calc\(\(1
 assert.match(rule(".kv"), /grid-template-columns: 11\.5em minmax\(0, 1fr\)/);
 assert.match(rule(".kv-wide"), /grid-column: 1 \/ -1/);
 assert.doesNotMatch(rule(".systeminfo dd"), /text-align: right/);
+
+// "Was sendet" bar (#70): directly below the top bar, fixed height and position,
+// one line, hidden entries really disappear.
+assert.match(html, /<\/header>\s*<div id="tally-bar" class="tally-bar" hidden><\/div>\s*<div id="fault"/);
+assert.match(rule(".tally-bar"), /min-height: calc\(var\(--rp-control-h\) \+ 2px\)/);
+assert.match(rule(".tally-bar"), /background: var\(--rp-panel-2\)/);
+assert.match(rule(".tally-bar"), /overflow: hidden/);
+assert.match(rule(".tally-bar"), /white-space: nowrap/);
+assert.match(css, /\.tally-bar\[hidden\],\n\.tally-bar \[hidden\] \{\n  display: none;/);
+assert.match(css, /\.tally-none,\n\.tally-more \{\n  color: var\(--text-muted\);/);
+assert.match(rule(".tally-entry-cut"), /min-width: 0;[\s\S]*text-overflow: ellipsis/);
 
 // No pulsing or other animation; content uses the full width.
 assert.doesNotMatch(css, /@keyframes|animation:/);

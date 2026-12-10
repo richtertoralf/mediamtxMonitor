@@ -260,6 +260,12 @@ Metriksemantik gehört ins Backend. Das LIVE-Kennzeichen einer Weiterleitung
 folgt allein dem Übertragungsbeleg `transmission.status` `sending`, den auch
 Redis-Konsumenten lesen.
 
+Unter dem Kopfband steht die Leiste „Was sendet“, sobald ein Pfad Forward-Ziele
+hat; sie bleibt bis zum Neuladen in Höhe und Lage gleich. Sie nennt je Pfad mit
+sendender Weiterleitung den Pfad und die Typen der Ziele (`LIVE · srtcam → SRT,
+RTMP`), nie deren Adresse. Was nicht in eine Zeile passt, zählt „… +N“. Ohne
+sendende Weiterleitung steht dort „Keine Weiterleitung sendet“.
+
 Das Dashboard fragt die API erst nach Abschluss des vorigen Abrufs erneut ab;
 ein Abruf gilt nach 5 s als gescheitert. Ein Abruffehler ersetzt die Anzeige
 nie durch eine leere Liste. Es unterscheidet drei Zustände, die alle den
@@ -276,7 +282,8 @@ letzten Stand sichtbar lassen:
 - **Browser ohne Verbindung:** Der Abruf der Monitor-API scheitert; das
   Kopfband nennt den Beginn der Unterbrechung.
 
-In den beiden letzten Fällen sind die Karten gedämpft und zeigen kein LIVE.
+In den beiden letzten Fällen sind die Karten gedämpft und zeigen kein LIVE;
+die Leiste „Was sendet“ zeigt „Kein aktueller Nachweis“.
 Zusätzlich steht unter dem Kopfband ein Störungsblock mit Grund, Zeitpunkt,
 angezeigtem Stand und Handlung, ohne Verbindung rot, bei veralteten
 Serverdaten bernstein. Er verschwindet erst mit frischen Daten.
