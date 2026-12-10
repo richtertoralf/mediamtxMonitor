@@ -8,8 +8,8 @@
  * - Serverdaten veraltet: Der Collector liefert keinen frischen Snapshot.
  * - Browser ohne Verbindung: Der Abruf der Monitor-API scheitert.
  * In den beiden letzten Fällen sind die Karten als veraltet gekennzeichnet und
- * zeigen kein LIVE. Abrufe überlappen nicht; der nächste startet erst nach dem
- * vorigen.
+ * zeigen kein LIVE, auch nicht in der Leiste „Was sendet“. Abrufe überlappen
+ * nicht; der nächste startet erst nach dem vorigen.
  */
 
 import {fetchStreamsFromApi} from "./api.js";
@@ -22,6 +22,7 @@ import {
   updateStreamCard,
 } from "./renderer.js";
 import {renderSystemInfo} from "./systeminfo.js";
+import {renderTallyBar} from "./tally-bar.js";
 import {initModeToggle} from "./theme.js";
 import {renderFaultBlock, renderFooterVersion, renderTopBarConnection, renderTopBarContext} from "./topbar.js";
 
@@ -48,6 +49,7 @@ function renderConnectionError(error) {
   console.error("Abruf der Monitor-API fehlgeschlagen:", error);
   renderTopBarConnection(lastResult?.collected_at, Date.now(), connectionError);
   renderFaultBlock(lastResult?.collected_at, Date.now(), connectionError);
+  renderTallyBar(lastResult?.streams, false);
   showStaleState(true);
 }
 
@@ -65,6 +67,9 @@ function renderResult(result) {
   renderTopBarContext(result, activeStreams.length);
   renderTopBarConnection(result.collected_at);
   renderFaultBlock(result.collected_at);
+  const age = dataAgeStatusClass(result.collected_at);
+  const stale = age === "data-age-stale" || age === "data-age-unknown";
+  renderTallyBar(streams, !stale);
   renderSystemInfo(result.systeminfo || {}, result.preview_path_count);
 
   const seen = new Set();
@@ -92,8 +97,7 @@ function renderResult(result) {
     updateStreamCard(card, current, result.webrtc_base_url, {lostSince: lostSince.get(name)});
   }
 
-  const age = dataAgeStatusClass(result.collected_at);
-  showStaleState(age === "data-age-stale" || age === "data-age-unknown");
+  showStaleState(stale);
 }
 
 async function refresh() {

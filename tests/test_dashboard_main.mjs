@@ -58,11 +58,23 @@ class FakeElement {
   }
 }
 
+// Wie im Browser ersetzt gesetzter Text die Kindelemente (Leiste „Was sendet“).
+class FakeTextElement extends FakeElement {
+  set textContent(value) {
+    this.text = value;
+    this.children = [];
+  }
+
+  get textContent() { return this.text; }
+}
+
 const elements = Object.fromEntries(
   ["streams", "no-streams", "page-title", "topbar-ctx", "topbar-conn", "foot-version", "systeminfo",
     "mode-toggle", "fault"]
     .map(id => [id, new FakeElement()]),
 );
+elements["tally-bar"] = new FakeTextElement();
+elements["tally-bar"].hidden = true;
 globalThis.document = {
   title: "",
   createElement: tagName => new FakeElement(tagName),
@@ -109,6 +121,8 @@ const cardOf = name => cards().find(card => card.dataset.stream === name);
 const headerOf = name => cardOf(name).querySelector(".stream-header").innerHTML;
 const stale = () => container.classList.contains("streams-stale");
 const fault = elements.fault;
+const tallyBar = elements["tally-bar"];
+const tallyTexts = () => tallyBar.children.filter(child => !child.hidden).map(child => child.textContent);
 
 // Start: zwei laufende Streams, frischer Stand.
 const sending = {id: "f1", type: "srt", state: "forwarding", bitrate_mbps: 2, transmission: {status: "sending"}};
@@ -122,6 +136,9 @@ assert.equal(stale(), false);
 assert.equal(noStreams.style.display, "none");
 assert.equal(conn.className, "topbar-conn data-age-fresh");
 assert.equal(fault.hidden, true);
+// Leiste „Was sendet“ unter dem Kopfband (#70).
+assert.equal(tallyBar.hidden, false);
+assert.deepEqual(tallyTexts(), ["LIVE · cam/a → SRT"]);
 
 // Browser ohne Verbindung: Liste bleibt, als veraltet gekennzeichnet; kein „Keine Streams aktiv“.
 const lastCollected = now();
@@ -140,6 +157,8 @@ assert.equal(fault.hidden, false);
 assert.equal(fault.className, "fault-block fault-error");
 assert.match(fault.textContent, new RegExp(`^Verbindung zum Monitor unterbrochen seit \\d{2}:\\d{2}:\\d{2}\\. `
   + `Angezeigt wird der Stand von ${clock(lastCollected)}\\. Netzwerk zum Monitor prüfen`));
+// Ohne Verbindung kein LIVE, auch nicht in der Leiste.
+assert.deepEqual(tallyTexts(), ["Kein aktueller Nachweis"]);
 
 // HTTP-Fehler der API: eigener Text, der Beginn der Unterbrechung bleibt.
 const sinceText = connText().slice(-8);
@@ -156,6 +175,9 @@ assert.equal(stale(), false);
 assert.equal(conn.className, "topbar-conn data-age-fresh");
 assert.equal(fault.hidden, true);
 assert.equal(fault.textContent, "");
+// Die Leiste bleibt sichtbar, auch wenn keine Weiterleitung mehr sendet.
+assert.equal(tallyBar.hidden, false);
+assert.deepEqual(tallyTexts(), ["Keine Weiterleitung sendet"]);
 assert.equal(cards().length, 2);
 assert.match(headerOf("cam/b"), new RegExp(`stream-status-lost[\\s\\S]*KEIN STREAM seit ${clock(lostAt)} · 0 OUT`));
 assert.equal(cardOf("cam/b").querySelector(".preview-frame").getAttribute("src"), null);
@@ -194,6 +216,7 @@ assert.match(connText(), /^Keine aktuellen Daten · seit 6\d\.\d s$/);
 assert.equal(fault.hidden, false);
 assert.equal(fault.className, "fault-block fault-warning");
 assert.match(fault.textContent, /^Keine aktuellen Daten seit \d{2}:\d{2}:\d{2}\. Erfassungsdienst prüfen/);
+assert.deepEqual(tallyTexts(), ["Kein aktueller Nachweis"]);
 
 // Leerer frischer Stand: Karten bleiben als verloren, bis sie ausgeblendet sind.
 await poll(ok(snapshot([])));

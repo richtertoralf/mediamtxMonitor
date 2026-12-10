@@ -171,6 +171,45 @@ body {
   background: color-mix(in srgb, var(--status-warning) 10%, transparent);
 }
 
+/* Leiste „Was sendet“: feste Höhe und Lage, eine Zeile, Überlauf als „… +N“ */
+.tally-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--rp-s2);
+  min-height: calc(var(--rp-control-h) + 2px);
+  margin: 0 0 var(--rp-gap);
+  padding: 0 var(--rp-pad-x);
+  overflow: hidden;
+  background: var(--rp-panel-2);
+  border: var(--rp-line-w) solid var(--border);
+  border-radius: var(--rp-radius);
+  white-space: nowrap;
+}
+
+.tally-bar[hidden],
+.tally-bar [hidden] {
+  display: none;
+}
+
+.tally-entry,
+.tally-more {
+  flex: none;
+}
+
+/* Der erste Eintrag bleibt immer sichtbar und wird nur dann gekürzt */
+.tally-entry-cut {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tally-none,
+.tally-more {
+  color: var(--text-muted);
+  font-size: var(--rp-size-sm);
+}
+
 /* Veralteter Stand (Server stale oder Browser ohne Verbindung): gedämpft, ohne LIVE */
 .streams-stale .stream-card { opacity: 0.55; }
 .streams-stale .tally { display: none; }

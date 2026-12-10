@@ -132,9 +132,10 @@ Das Kopfband des Dashboards zeigt, wo eine Störung liegt:
 | `Monitor-API antwortet mit HTTP … seit …`, rot | Monitor erreichbar, liefert aber keine Daten, etwa bei einem Redis-Ausfall |
 
 In den drei gestörten Fällen sind die Streamkarten gedämpft und zeigen kein
-LIVE; die Uhrzeit bleibt die Erfassungszeit des angezeigten Stands. Ein
-Störungsblock unter dem Kopfband nennt zusätzlich Grund, Zeitpunkt und die
-nächste Prüfung (`mediamtx-monitor --status`). Eine Karte
+LIVE, die Leiste „Was sendet“ zeigt „Kein aktueller Nachweis“; die Uhrzeit
+bleibt die Erfassungszeit des angezeigten Stands. Ein Störungsblock unter dem
+Kopfband nennt zusätzlich Grund, Zeitpunkt und die nächste Prüfung
+(`mediamtx-monitor --status`). Eine Karte
 mit „KEIN STREAM seit …“ bei frischem Stand bedeutet dagegen: MediaMTX meldet
 den Stream nicht mehr als laufend; der Monitor arbeitet.
 
