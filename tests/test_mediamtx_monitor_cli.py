@@ -54,6 +54,15 @@ cp -a "$FAKE_REPOSITORY" "$destination"
 """,
         )
         self._write_executable(
+            self.fake_bin / "apt-get",
+            """#!/usr/bin/env bash
+printf 'apt-get %s\n' "$*" >> "$FAKE_LOG"
+[[ "${FAIL_APT:-}" != update || " $* " != *" update "* ]] || exit 100
+[[ "${FAIL_APT:-}" != install || " $* " != *" install "* ]] || exit 100
+exit 0
+""",
+        )
+        self._write_executable(
             self.fake_bin / "systemctl",
             """#!/usr/bin/env bash
 set -euo pipefail
@@ -101,6 +110,12 @@ if [[ "$1" == "-m" && "$2" == "venv" ]]; then
 printf '%s %s\n' "$0" "$*" >> "$FAKE_LOG"
 [[ "${FAIL_CHECK:-}" != pip || "$*" != "-m pip check" ]] || exit 1
 [[ "${FAIL_CHECK:-}" != config || "$*" != *config_check.py* ]] || exit 1
+if [[ "$*" == *monitor_status.py* ]]; then
+  [[ "${FAIL_CHECK:-}" != status ]] || { printf 'Fehler: Redis nicht erreichbar\n'; exit 1; }
+  if [[ -n "${FAIL_STATUS_ONCE:-}" && ! -e "$FAIL_STATUS_ONCE" ]]; then
+    touch "$FAIL_STATUS_ONCE"; exit 1
+  fi
+fi
 exit 0
 PYTHON
   chmod 0755 "$3/bin/python"
@@ -119,6 +134,7 @@ exec /usr/bin/python3 "$@"
                 "MEDIAMTX_MONITOR_REPOSITORY_URL": "https://example.invalid/monitor.git",
                 "FAKE_REPOSITORY": str(self.source_dir),
                 "FAKE_LOG": str(self.log_file),
+                "MEDIAMTX_MONITOR_CHECK_INTERVAL": "0",
                 "PATH": f"{self.fake_bin}:{self.env['PATH']}",
             }
         )
@@ -156,7 +172,9 @@ exec /usr/bin/python3 "$@"
         )
         self._write_executable(
             self.install_dir / "venv/bin/python",
-            "#!/usr/bin/env bash\nprintf '%s %s\n' \"$0\" \"$*\" >> \"$FAKE_LOG\"\n",
+            "#!/usr/bin/env bash\nprintf '%s %s\n' \"$0\" \"$*\" >> \"$FAKE_LOG\"\n"
+            "if [[ \"$*\" == *monitor_status.py* && \"${FAIL_CHECK:-}\" == status ]]; then\n"
+            "  printf 'Fehler: Redis nicht erreichbar\\n'; exit 1\nfi\n",
         )
         if marker:
             subprocess.run(
@@ -559,7 +577,10 @@ exec /usr/bin/python3 "$@"
         self.assertEqual((self.install_dir / "config/collector.yaml").read_text(encoding="utf-8"), "local: true\n")
         self.assertEqual(self._siblings(), [])
         self.assertNotIn("mediamtx.service", log)
-        self.assertNotIn("redis", log)
+        # Redis appears only as a package of the maintenance (#40), never as a service.
+        redis_lines = [line for line in log.splitlines() if "redis" in line]
+        self.assertEqual(len(redis_lines), 1, redis_lines)
+        self.assertTrue(redis_lines[0].startswith("apt-get install -q -y --only-upgrade"))
 
     def _assert_previous_runtime(self) -> None:
         self.assertTrue((self.install_dir / "bin/old.py").exists())
@@ -722,6 +743,80 @@ exec /usr/bin/python3 "$@"
             for name in ("--version", "--status", "--check [FILE]", "--check-config",
                          "--upgrade", "--uninstall", "--purge", "--yes"):
                 self.assertIn(name, result.stdout)
+
+    def test_unchanged_monitor_still_maintains_packages_and_checks_operation(self) -> None:
+        self._create_installation(revision="1" * 40 + "\nbranch=main")
+        self._create_source("0.1.0")
+        result = self._run("--upgrade")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        out = result.stdout
+        self.assertIn("Monitor program unchanged.", out)
+        self.assertIn("Package maintenance: redis-server python3 python3-venv ffmpeg rsync "
+                      "ca-certificates (installed ones only, upgrades only).", out)
+        self.assertIn("an update of redis-server restarts Redis", out)
+        # Notice, maintenance, check, then the success message.
+        self.assertLess(out.index("Package maintenance"), out.index("Checking operation"))
+        self.assertLess(out.index("Redis reachable, monitor services working."),
+                        out.index("already up to date"))
+        log = self.log_file.read_text(encoding="utf-8")
+        self.assertIn("apt-get -qq --error-on=any update", log)
+        self.assertIn(
+            "apt-get install -q -y --only-upgrade --no-install-recommends "
+            "-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "
+            "redis-server python3 python3-venv ffmpeg rsync ca-certificates", log)
+        self.assertLess(log.index("apt-get install"), log.index("monitor_status.py"))
+        # Nothing is restarted or newly installed by the monitor itself.
+        self.assertNotIn("systemctl restart", log)
+        self.assertNotRegex(log, r"apt-get (?!-qq --error-on=any update)(?!install -q -y --only-upgrade)")
+
+    def test_maintained_packages_are_installed_by_the_installer(self) -> None:
+        installer = (REPOSITORY_DIR / "install.sh").read_text(encoding="utf-8")
+        cli = CLI.read_text(encoding="utf-8")
+        packages = cli.split("readonly MAINTAINED_PACKAGES=(", 1)[1].split(")", 1)[0].split()
+        apt_install = installer.split("apt-get install", 1)[1].split("\n\n", 1)[0]
+        for package in packages:
+            self.assertIn(f"  {package} \\", apt_install + " \\", package)
+        self.assertIn("-o Dpkg::Options::=--force-confold", apt_install)
+
+    def test_package_errors_give_no_success_message(self) -> None:
+        for failing, version in (("update", "0.1.0"), ("install", "0.1.0"), ("install", "0.1.1")):
+            with self.subTest(failing=failing, version=version):
+                shutil.rmtree(self.temp_dir / "installation", ignore_errors=True)
+                shutil.rmtree(self.service_dir, ignore_errors=True)
+                shutil.rmtree(self.source_dir, ignore_errors=True)
+                self._create_installation(revision="1" * 40 + "\nbranch=main")
+                self._create_source(version)
+                self.env["FAIL_APT"] = failing
+                result = self._run("--upgrade")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"Package maintenance failed: apt-get {failing}", result.stderr)
+                self.assertNotIn("already up to date", result.stdout)
+                self.assertNotIn("Upgrade complete", result.stdout)
+                if version == "0.1.1":
+                    # The monitor update itself stays; packages are a separate step.
+                    self.assertIn("Monitor program updated.", result.stdout)
+                    self.assertTrue((self.install_dir / "bin/new.py").is_file())
+
+    def test_failed_operation_check_gives_no_success_message(self) -> None:
+        self._create_installation(revision="1" * 40 + "\nbranch=main")
+        self._create_source("0.1.0")
+        self.env["FAIL_CHECK"] = "status"
+        result = self._run("--upgrade")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Check after the upgrade failed (mediamtx-monitor --status exit 1)", result.stderr)
+        self.assertIn("Fehler: Redis nicht erreichbar", result.stderr)
+        self.assertNotIn("already up to date", result.stdout)
+        log = self.log_file.read_text(encoding="utf-8")
+        self.assertEqual(log.count("monitor_status.py"), 10)
+
+    def test_operation_check_waits_for_reconnecting_services(self) -> None:
+        self._create_installation()
+        self._create_source()
+        self.env["FAIL_STATUS_ONCE"] = str(self.temp_dir / "status-failed-once")
+        result = self._run("--upgrade")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Upgrade complete", result.stdout)
+        self.assertEqual(self.log_file.read_text(encoding="utf-8").count("monitor_status.py"), 2)
 
     def test_unknown_option_shows_usage(self) -> None:
         result = self._run("--unknown")

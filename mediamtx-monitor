@@ -23,6 +23,13 @@ readonly SERVICES=(
   mediamtx-collector.service
   mediamtx-system.service
 )
+# Packages the monitor needs at runtime and for upgrades. --upgrade only
+# upgrades those that are installed; base tools stay with the system update.
+readonly MAINTAINED_PACKAGES=(redis-server python3 python3-venv ffmpeg rsync ca-certificates)
+# Waiting for services that reconnect after a package-related Redis restart.
+readonly CHECK_ATTEMPTS=10
+readonly CHECK_SECONDS=30
+readonly CHECK_INTERVAL="${MEDIAMTX_MONITOR_CHECK_INTERVAL:-3}"
 
 fail() {
   printf 'Error: %s\n' "$*" >&2
@@ -157,7 +164,7 @@ select_branch() {
 
 require_upgrade_commands() {
   local command_name
-  for command_name in git python3 rsync systemctl; do
+  for command_name in git python3 rsync systemctl apt-get; do
     command -v "$command_name" >/dev/null 2>&1 || fail "Required command is missing: $command_name"
   done
 }
@@ -289,6 +296,41 @@ upgrade_cleanup() {
   exit "$status"
 }
 
+# Never installs new packages and restarts nothing itself; restarts triggered
+# by a package (redis-server) are allowed. Keeps changed configuration files.
+maintain_packages() {
+  printf '\nPackage maintenance: %s (installed ones only, upgrades only).\n' "${MAINTAINED_PACKAGES[*]}"
+  printf 'Note: an update of redis-server restarts Redis; Redis and the applications\n'
+  printf 'using it, including this monitor, can be interrupted briefly.\n'
+  # An unreachable package source is an error, not a warning: it may be the
+  # one that carries the update.
+  DEBIAN_FRONTEND=noninteractive apt-get -qq --error-on=any update || \
+    fail "Package maintenance failed: apt-get update"
+  DEBIAN_FRONTEND=noninteractive apt-get install -q -y --only-upgrade --no-install-recommends \
+    -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+    "${MAINTAINED_PACKAGES[@]}" || fail "Package maintenance failed: apt-get install --only-upgrade"
+}
+
+# After maintenance: Redis reachable and no monitor service failed
+# (mediamtx-monitor --status exit code 0).
+check_operation() {
+  local attempt code output deadline=$((SECONDS + CHECK_SECONDS))
+
+  printf '\nChecking operation...\n'
+  for ((attempt = 1; attempt <= CHECK_ATTEMPTS; attempt++)); do
+    code=0
+    output=$("$INSTALL_DIR/venv/bin/python" "$INSTALL_DIR/bin/monitor_status.py" \
+      "$INSTALL_DIR/config/collector.yaml" 2>&1) || code=$?
+    [ "$code" -ne 0 ] || { printf 'Redis reachable, monitor services working.\n'; return 0; }
+    # An invalid configuration does not fix itself.
+    [ "$code" -ne 2 ] || break
+    [ "$SECONDS" -lt "$deadline" ] || break
+    sleep "$CHECK_INTERVAL"
+  done
+  printf '%s\n' "$output" | grep -E '^(Fehler|Hinweis):' >&2 || true
+  fail "Check after the upgrade failed (mediamtx-monitor --status exit $code)"
+}
+
 install_cli() {
   local source_file=$1
 
@@ -391,7 +433,10 @@ upgrade() {
       printf '%s\nbranch=%s\n' "$installed_revision" "$branch" > "$INSTALL_DIR/REVISION"
       installed_build=$(describe_build "$INSTALL_DIR/REVISION")
     fi
-    printf 'MediaMTX Monitor is already up to date: %s (%s)\n' \
+    printf 'Monitor program unchanged.\n'
+    maintain_packages
+    check_operation
+    printf '\nMediaMTX Monitor is already up to date: %s (%s)\n' \
       "$installed_version" "$installed_build"
     return 0
   fi
@@ -420,6 +465,9 @@ upgrade() {
   done
   UPGRADE_DONE=1
   install_cli "$source_dir/mediamtx-monitor"
+  printf 'Monitor program updated.\n'
+  maintain_packages
+  check_operation
 
   printf '\nUpgrade complete: %s (%s) -> %s (%s, %s)\n' \
     "$installed_version" "$installed_build" \

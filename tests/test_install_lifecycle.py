@@ -157,6 +157,17 @@ class InstallLifecycleTests(unittest.TestCase):
         self.assertIn('getent passwd "$SERVICE_USER" >/dev/null 2>&1; then\n  printf \'Dienstkonto %s wird übernommen', source)
         self.assertLess(source.index("REINSTALL=false"), source.index("apt-get update"))
 
+    def test_package_errors_abort_before_the_monitor_is_set_up(self):
+        """Missing packages are installed, present ones upgraded; an apt error stops (#40)."""
+        source = self.source
+        self.assertTrue(source.startswith("#!/bin/bash\nset -Eeuo pipefail\n"))
+        block = source.split("apt-get install -y --no-install-recommends", 1)[1].split("\n\n", 1)[0]
+        self.assertNotIn("||", block)
+        self.assertIn("-o Dpkg::Options::=--force-confold", block)
+        self.assertIn("redis-server", block)
+        self.assertLess(source.index("apt-get install -y"), source.index("groupadd --system"))
+        self.assertLess(source.index("apt-get install -y"), source.index('install -d -o "$SERVICE_USER"'))
+
     def test_detection_precedes_mutation(self):
         detection = self.source.index('path_mediamtx=')
         apt_update = self.source.index('apt-get update')

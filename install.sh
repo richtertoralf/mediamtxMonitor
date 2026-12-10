@@ -386,7 +386,10 @@ printf 'Installiere MediaMTX Monitor auf %s (%s/%s -> linux_%s).\n' \
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
+# Installiert fehlende Pakete und aktualisiert vorhandene; geänderte
+# Konfigurationsdateien (etwa der Redis-Konfiguration) bleiben erhalten.
 apt-get install -y --no-install-recommends \
+  -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
   ca-certificates \
   coreutils \
   curl \
