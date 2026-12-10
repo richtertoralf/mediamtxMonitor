@@ -23,9 +23,16 @@ export function isStreamActive(stream) {
 /** Render application and version in the top bar and the browser tab. */
 export function renderMonitorTitle(titleElement, monitorVersion) {
   const version = typeof monitorVersion === "string" ? monitorVersion.trim() : "";
-  const title = version ? `MediaMTX Monitor · v${version}` : "MediaMTX Monitor";
-  if (titleElement) titleElement.textContent = title;
-  document.title = title;
+  if (titleElement) {
+    titleElement.textContent = "MediaMTX Monitor";
+    if (version) {
+      const versionElement = document.createElement("span");
+      versionElement.className = "topbar-version";
+      versionElement.textContent = `v${version}`;
+      titleElement.appendChild(versionElement);
+    }
+  }
+  document.title = version ? `MediaMTX Monitor v${version}` : "MediaMTX Monitor";
 }
 
 /** Report whether MediaMTX pulls this source itself (static source). */
@@ -279,7 +286,7 @@ function renderHeaderBadges(stream) {
   const anomalous = (stream?.forwardDestinations || []).filter(isForwardAnomalous);
   if (anomalous.length) {
     const states = anomalous.map(item => item?.state || "—").join(", ");
-    badges.push(`<span class="stream-badge stream-badge-warn" title="${escapeHtml(`Zustand: ${states}`)}">Forward auffällig: ${anomalous.length}</span>`);
+    badges.push(`<span class="stream-badge stream-badge-error" title="${escapeHtml(`Zustand: ${states}`)}">Forward auffällig: ${anomalous.length}</span>`);
   }
   return badges.join("");
 }

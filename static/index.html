@@ -23,6 +23,8 @@
   <!-- Design-Tokens vor dem eigenen Stylesheet -->
   <link rel="stylesheet" href="/static/css/ui-tokens.css" />
   <link rel="stylesheet" href="/static/css/style.css" />
+  <!-- Gespeicherte Darstellung vor dem ersten Zeichnen anwenden -->
+  <script src="/static/js/mode-init.js"></script>
 </head>
 
 <body>
@@ -30,6 +32,7 @@
     <div class="topbar-brand" id="page-title">MediaMTX Monitor</div>
     <div class="topbar-ctx" id="topbar-ctx"></div>
     <div class="topbar-conn" id="topbar-conn"></div>
+    <button type="button" id="mode-toggle" class="mode-toggle">Hell</button>
   </header>
   <section id="systeminfo" aria-label="Systeminformationen"></section>
   <div id="no-streams" style="display: none;">Keine Streams aktiv.</div>
@@ -38,7 +41,6 @@
     <span id="foot-version">MediaMTX Monitor</span>
     <a href="/api/streams">Daten: /api/streams</a>
     <a href="https://github.com/richtertoralf/mediamtxMonitor" rel="noopener">Dokumentation</a>
-    <button type="button" id="mode-toggle" class="foot-button">Darstellung: Dunkel</button>
   </footer>
 
   <!-- JavaScript-Module laden -->

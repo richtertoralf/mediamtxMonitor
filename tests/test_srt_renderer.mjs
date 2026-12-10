@@ -1,6 +1,7 @@
 import {
   assert,
   assertMetric,
+  windowPair,
   assertRttLatencyRelation,
   assertSparklineValue,
   assertSrtImpact,
@@ -420,7 +421,7 @@ const srtBacklog = renderReader({
   }},
 }, 0, "camera/srt");
 assertMetric(srtBacklog, "Send Buffer", "870", "ms");
-assertMetric(srtBacklog, "Frame Discard", "10s 4 · 60s 9");
+assertMetric(srtBacklog, "Frame Discard", windowPair("4", "9"));
 assert.match(srtBacklog, /title="Gesamt seit Verbindungsaufbau: 52"/);
 assertSrtImpact(srtBacklog, "crit", "CRIT", "Frame Discard 10s 4 · 60s 9");
 

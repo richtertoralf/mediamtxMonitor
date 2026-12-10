@@ -126,8 +126,8 @@ Das Kopfband des Dashboards zeigt, wo eine Störung liegt:
 
 | Anzeige rechts im Kopfband | Bedeutung |
 |---|---|
-| `Datenalter: … s`, neutral | frischer Stand |
-| `keine aktuellen Daten · Datenalter: … s`, bernstein | Server liefert nur einen alten Stand: Collector, MediaMTX oder Redis prüfen |
+| `Daten aktuell · … s`, neutral (ab 3 s bernstein) | frischer Stand |
+| `Keine aktuellen Daten · seit … s`, bernstein | Server liefert nur einen alten Stand: Collector, MediaMTX oder Redis prüfen |
 | `Verbindung zum Monitor unterbrochen seit …`, rot | Browser erreicht den Monitor nicht: Netz zum Monitor oder `mediamtx-api` prüfen |
 | `Monitor-API antwortet mit HTTP … seit …`, rot | Monitor erreichbar, liefert aber keine Daten, etwa bei einem Redis-Ausfall |
 

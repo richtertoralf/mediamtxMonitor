@@ -5,7 +5,7 @@
  */
 
 import {connectionRate} from "./connection-metrics.js";
-import {escapeHtml, firstAvailable, formatBytes, formatConnectionAge, formatCount, formatNumber, optionalNumber} from "./format-utils.js";
+import {escapeHtml, firstAvailable, formatBytes, formatConnectionAge, formatCount, formatNumber, formatWindowPair, optionalNumber} from "./format-utils.js";
 import {metric, metricFullRow, renderMetrics} from "./metric-grid.js";
 import {renderRttTrend} from "./sparkline-charts.js";
 
@@ -29,9 +29,13 @@ function getSrtRttAssessment(rttValue, latencyValue) {
   return {status, percentageLabel, fillPercentage, multiplierLabel};
 }
 
+// Words for the states that need attention; "good" stays neutral.
+const RTT_ASSESSMENT_WORDS = {warning: "WARN", critical: "CRIT"};
+
 function renderSrtRttAssessment(assessment) {
   if (!assessment) return "";
-  const description = `RTT / SRT-Latency: ${assessment.percentageLabel}; `
+  const word = RTT_ASSESSMENT_WORDS[assessment.status] || null;
+  const description = `RTT / SRT-Latency: ${assessment.percentageLabel}${word ? ` (${word})` : ""}; `
     + `SRT-Latency entspricht ${assessment.multiplierLabel} RTT`;
   return `
     <div class="srt-rtt-assessment srt-rtt-${assessment.status}"
@@ -41,6 +45,7 @@ function renderSrtRttAssessment(assessment) {
         <span class="srt-rtt-fill" style="width: ${assessment.fillPercentage}%"></span>
       </span>
       <span class="srt-rtt-percentage">${escapeHtml(assessment.percentageLabel)}</span>
+      ${word ? `<span class="srt-rtt-word">${word}</span>` : ""}
     </div>
   `;
 }
@@ -137,7 +142,7 @@ function renderFrameDiscard(connection) {
   }
   return metric(
     "Frame Discard",
-    `10s ${formatCount(recent) ?? "—"} · 60s ${formatCount(minute) ?? "—"}`,
+    formatWindowPair(formatCount(recent), formatCount(minute)),
     null,
     null,
     null,

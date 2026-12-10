@@ -37,6 +37,11 @@ export const {
   updateStreamCard,
 } = renderer;
 
+/** Window pair as rendered: non-breaking spaces, a line break only after "·" (#62). */
+export function windowPair(recent, minute) {
+  return `10s\u00a0${recent}\u00a0· 60s\u00a0${minute}`;
+}
+
 export function assertMetric(html, label, value, unit = null) {
   const escaped = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const unitMarkup = unit == null
@@ -57,15 +62,20 @@ export function assertRttLatencyRelation(
   multiplierLabel,
 ) {
   const escapedLabel = percentageLabel.replace("<", "&lt;");
-  const description = `RTT / SRT-Latency: ${escapedLabel}; `
+  // Warning and critical carry a word; "good" stays neutral without one.
+  const word = {warning: "WARN", critical: "CRIT"}[status] || null;
+  const description = `RTT / SRT-Latency: ${escapedLabel}${word ? ` \\(${word}\\)` : ""}; `
     + `SRT-Latency entspricht ${multiplierLabel} RTT`;
   assert.match(html, new RegExp(
     `class="srt-rtt-assessment srt-rtt-${status}"[\\s\\S]*`
       + `aria-label="${description}"[\\s\\S]*`
       + `title="${description}"[\\s\\S]*`
       + `style="width: ${fillPercentage}%"[\\s\\S]*`
-      + `<span class="srt-rtt-percentage">${escapedLabel}<\\/span>`,
+      + `<span class="srt-rtt-percentage">${escapedLabel}<\\/span>`
+      + (word ? `\\s*<span class="srt-rtt-word">${word}<\\/span>` : ""),
   ));
+  const block = html.split(`class="srt-rtt-assessment srt-rtt-${status}"`)[1].split("</div>")[0];
+  assert.equal(block.includes("srt-rtt-word"), word != null);
 }
 
 export function assertSparklineValue(html, rowClass, label, value, hasUnit = true) {

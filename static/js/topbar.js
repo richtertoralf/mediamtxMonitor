@@ -3,8 +3,9 @@
  *
  * Links Anwendung und Version (renderMonitorTitle), Mitte Server, MediaMTX-
  * Version und Streamzahl, rechts Datenalter mit Uhrzeit der Erfassung.
- * Datenalter: frisch neutral mit Punkt, Warnung bernstein, stale als Warnung
- * mit Text, unbekannt grau. Keine Zustandsfarbe für normale Werte. Erreicht der
+ * Zustand zuerst, dann das Alter: „Daten aktuell · 0.9 s“ (bis 3 s neutral mit
+ * Punkt, bis 10 s bernstein), älter „Keine aktuellen Daten · seit … s“
+ * (bernstein), unbekannt grau. Keine Zustandsfarbe für normale Werte. Erreicht der
  * Browser die Monitor-API nicht, steht dort statt des Datenalters die
  * Unterbrechung (kritisch, hohler Punkt); das sagt nichts über die Streams.
  */
@@ -66,7 +67,9 @@ export function renderTopBarConnection(collectedAt, nowMs = Date.now(), connecti
   } else {
     text.textContent = ageText == null
       ? "Datenalter unbekannt"
-      : statusClass === "data-age-stale" ? `keine aktuellen Daten · ${ageText}` : ageText;
+      : statusClass === "data-age-stale"
+        ? `Keine aktuellen Daten · seit ${ageText}`
+        : `Daten aktuell · ${ageText}`;
   }
   const clock = document.createElement("span");
   clock.className = "topbar-clock";

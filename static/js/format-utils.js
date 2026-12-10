@@ -95,7 +95,15 @@ export function formatDataAge(collectedAt, nowMs = Date.now()) {
   const currentTime = optionalNumber(nowMs);
   if (timestamp == null || currentTime == null) return null;
   const ageSeconds = Math.max(0, currentTime / 1000 - timestamp);
-  return `Datenalter: ${ageSeconds.toFixed(1)} s`;
+  return `${ageSeconds.toFixed(1)} s`;
+}
+
+/**
+ * 10-s/60-s window pair, e.g. "10s 0 · 60s 3". Non-breaking spaces keep each
+ * part together; a line may break only after "·".
+ */
+export function formatWindowPair(recent, minute) {
+  return `10s\u00a0${recent ?? "—"}\u00a0· 60s\u00a0${minute ?? "—"}`;
 }
 
 export function dataAgeStatusClass(collectedAt, nowMs = Date.now()) {

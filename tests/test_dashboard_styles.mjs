@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+
+// Dashboard styles (#64, #62): calm values, unambiguous state colours, no motion.
+
+const css = await readFile(new URL("../static/css/style.css", import.meta.url), "utf8");
+// The last top-level rule that starts with exactly this selector.
+const rule = selector => {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const matches = [...css.matchAll(new RegExp(`^${escaped} \\{`, "gm"))];
+  assert.ok(matches.length, `rule ${selector} missing`);
+  const start = matches.at(-1).index;
+  return css.slice(start, css.indexOf("}", start));
+};
+
+// Green marks a state dot, never the text of a normal value.
+assert.doesNotMatch(css, /(^|[^-])color:\s*var\(--(status-good|live|rp-ok)\)/m);
+assert.match(rule(".srt-rtt-good"), /color: var\(--text-muted\)/);
+
+// Lost stream in error form: red text and a red card frame, no red surface.
+assert.match(rule(".stream-status-lost"), /color: var\(--status-critical\)/);
+assert.match(rule(".stream-card:has(.stream-status-lost)"), /border-color: var\(--status-critical\)/);
+assert.doesNotMatch(rule(".stream-card:has(.stream-status-lost)"), /background/);
+
+// Warning and error badges look different.
+assert.match(rule(".stream-badge-warn"), /var\(--status-warning\)/);
+assert.doesNotMatch(rule(".stream-badge-warn"), /status-critical/);
+assert.match(rule(".stream-badge-error"), /var\(--status-critical\)/);
+
+// Values: monospace, base size, normal weight; they may wrap inside their cell.
+for (const selector of [".metric dd", ".systeminfo dd"]) {
+  assert.match(rule(selector), /font-family: var\(--rp-mono\)/);
+  assert.match(rule(selector), /font-size: var\(--rp-size\);/);
+  assert.match(rule(selector), /font-weight: 400/);
+}
+assert.match(rule(".metric"), /flex-wrap: wrap/);
+assert.doesNotMatch(rule(".metric dd"), /nowrap/);
+assert.match(rule(".metric dd"), /min-width: 0/);
+
+// Section titles look like labels.
+assert.match(rule(".panel-title"), /font-size: var\(--rp-size-xs\)/);
+assert.match(rule(".panel-title"), /font-weight: 600/);
+
+// No pulsing or other animation; content uses the full width.
+assert.doesNotMatch(css, /@keyframes|animation:/);
+assert.doesNotMatch(css, /1500px/);
