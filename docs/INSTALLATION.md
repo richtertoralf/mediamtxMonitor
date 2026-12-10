@@ -182,6 +182,11 @@ sehr alte installierte CLI, die nur die Version vergleicht, übernimmt den
 Commit-Vergleich nach einem einmaligen Aufruf der aktuellen CLI aus einem
 Checkout (`sudo ./mediamtx-monitor --upgrade`).
 
+Von 0.8.8 oder älter sind zwei Aufrufe von `sudo mediamtx-monitor --upgrade`
+nötig. Der erste läuft noch mit der alten CLI und aktualisiert Programmcode,
+CLI und Units. Erst der zweite, dann mit der neuen CLI, ergänzt Uninstaller und
+Installationsmarke und führt die [Paketpflege](#paketpflege-beim-upgrade) aus.
+
 Ablauf: Das Upgrade baut Programmcode und eine neue venv zunächst neben der
 Installation (`…/mediamtx-monitoring-backend.upgrade-*`) und prüft dort
 Abhängigkeiten, Python-Syntax und die vorhandene `collector.yaml`. Erst dann
@@ -441,7 +446,8 @@ Marke stehen, Symlinks (der Uninstaller folgt keinem Symlink), Drop-ins unter
 `/etc/systemd/system/<unit>.d` und Units ohne Verweis auf das
 Installationsverzeichnis. Fehlt die Marke oder ist sie beschädigt, löscht er
 nichts. Ältere Installationen erhalten Uninstaller und Marke mit dem nächsten
-`sudo mediamtx-monitor --upgrade`.
+Upgrade durch die aktuelle CLI; von 0.8.8 aus sind das zwei Aufrufe
+([Version und Upgrade](#version-und-upgrade)).
 
 MediaMTX (Binary, Unit, `mediamtx.yml`) und Redis bleiben immer erhalten, auch
 wenn der Installer sie eingerichtet hat, ebenso alle Redis-Daten einschließlich
