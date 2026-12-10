@@ -37,7 +37,8 @@ export function renderSystemInfo(systeminfo = {}, previewPathCount = null) {
     ["CPU-Auslastung", formatPercent(info.cpu_percent)
       + (cpu.logical_cores ? ` von ${cpu.logical_cores} vCPU` : "")],
     ["Je Kern", cores.length
-      ? cores.map(core => formatNumber(core.busy, 0)).join(" · ") + " %"
+      // Line breaks only between values: no-break space before the separator.
+      ? cores.map(core => formatNumber(core.busy, 0)).join("\u00a0· ") + "\u00a0%"
       : "–"],
     ["Steal / I/O-Wait", cpu.steal_percent == null
       ? "–"
@@ -55,6 +56,7 @@ export function renderSystemInfo(systeminfo = {}, previewPathCount = null) {
     dt.textContent = label;
     const dd = document.createElement("dd");
     dd.textContent = value;
+    if (label === "Je Kern") dd.className = "per-core";
     leftColumn.appendChild(dt);
     leftColumn.appendChild(dd);
   }

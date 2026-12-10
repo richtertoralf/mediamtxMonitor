@@ -22,7 +22,10 @@ import {
   updateStreamCard,
 } from "./renderer.js";
 import {renderSystemInfo} from "./systeminfo.js";
+import {initModeToggle} from "./theme.js";
 import {renderFooterVersion, renderTopBarConnection, renderTopBarContext} from "./topbar.js";
+
+initModeToggle(document.getElementById("mode-toggle"));
 
 const container = document.getElementById("streams");
 const noStreams = document.getElementById("no-streams");

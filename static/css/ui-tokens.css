@@ -26,7 +26,7 @@
   --rp-tally: #d9363e;     /* LIVE, REC: Vollfläche mit weißem Text */
   --rp-test: #7c3aed;      /* Testbetrieb: Band mit weißem Text */
   --rp-on-tally: #ffffff;
-  --rp-focus: #e0a83a;     /* Fokusring */
+  --rp-focus: #e6ebef;     /* Fokusring: neutral in Schriftfarbe, nicht in Warnfarbe */
   --rp-shadow: none;
 }
 
@@ -48,7 +48,7 @@
   --rp-tally: #c62828;
   --rp-test: #6d28d9;
   --rp-on-tally: #ffffff;
-  --rp-focus: #b45309;
+  --rp-focus: #16212b;
   --rp-shadow: none;
 }
 

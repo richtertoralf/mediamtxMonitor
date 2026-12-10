@@ -33,6 +33,7 @@ German.
   of loss), stale collector data and a lost browser connection.
 - Optional low-bandwidth browser preview per stream over WebRTC; MediaMTX
   starts an FFmpeg transcoder only while a preview is open.
+- Dark and light display, chosen per browser.
 - Host metrics: CPU per core including steal and I/O wait, CPU pressure (PSI),
   memory, disk and network.
 - Read-only HTTP API and a versioned Redis contract for other applications.

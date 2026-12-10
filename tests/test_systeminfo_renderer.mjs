@@ -71,6 +71,10 @@ const left = entries(section.children[0]);
 const right = entries(section.children[1]);
 assert.equal(left["CPU-Auslastung"], "87.5 % von 4 vCPU");
 assert.equal(left["Je Kern"], "99 · 97 · 98 · 96 %");
+// Many cores wrap between values only: no-break space before each separator (#38).
+const perCore = section.children[0].children[3];
+assert.equal(perCore.className, "per-core");
+assert.equal(perCore.textContent, "99\u00a0· 97\u00a0· 98\u00a0· 96\u00a0%");
 assert.equal(left["Steal / I/O-Wait"], "12.3 % / 0.4 %");
 assert.equal(left["CPU-Druck (PSI)"], "10s 31.2 % · 60s 18.0 %");
 assert.equal(right["Vorschau-Transcoder"], "3");

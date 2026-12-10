@@ -278,6 +278,12 @@ letzten Stand sichtbar lassen:
 
 In den beiden letzten Fällen sind die Karten gedämpft und zeigen kein LIVE.
 
+Farben, Schriftgrößen und Abstände kommen aus `static/css/ui-tokens.css`. Der
+Knopf „Darstellung“ in der Fußzeile schaltet zwischen dunkler (Standard) und
+heller Darstellung um; die Wahl gilt je Browser (`localStorage`), einen
+Serverzustand gibt es dafür nicht. Zustände stehen in beiden Modi als Wort,
+Farbe ist nie der einzige Bedeutungsträger.
+
 ## Vorschau
 
 Die Vorschau ist ein eigener Weg aus Dashboard, MediaMTX und FFmpeg. Sie
