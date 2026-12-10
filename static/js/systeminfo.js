@@ -1,10 +1,12 @@
 /**
  * 🖥️ systeminfo.js – Rendert Systeminformationen im Dashboard
  *
- * Dieses Modul erzeugt eine zweispaltige Anzeige mit technischen Systemwerten:
- * - Spalte links: CPU (je Kern, Steal, CPU-Druck), Load, RAM, Swap
- * - Spalte rechts: Festplatte, Netzwerk, Temperatur, aktive Vorschauen
- * - darunter verständliche Hinweise auf CPU-Sättigung oder Host-Engpässe
+ * Dieses Modul erzeugt die Systemübersicht als Schlüssel/Wert-Raster: die
+ * Beschriftung in einer schmalen Spalte, der Wert direkt daneben; bis zu vier
+ * Spalten je nach Breite. Reihenfolge: CPU (Auslastung, Steal, CPU-Druck),
+ * Load, RAM, Swap, Festplatte, Netzwerk, Temperatur, aktive Vorschauen; die
+ * Werte je Kern stehen als volle Zeile am Ende. Darunter verständliche Hinweise
+ * auf CPU-Sättigung oder Host-Engpässe.
  * Host, Adressen und Datenalter stehen im Kopfband (topbar.js).
  *
  * Autor: snowgames.live
@@ -17,74 +19,60 @@ const CPU_HINTS = {
   pressure: "Hoher CPU-Druck (PSI): Prozesse warten spürbar auf einen freien Kern.",
 };
 
+function keyValue(label, value, className = "", valueClassName = "") {
+  const item = document.createElement("div");
+  item.className = className ? `kv ${className}` : "kv";
+  const dt = document.createElement("dt");
+  dt.textContent = label;
+  const dd = document.createElement("dd");
+  dd.textContent = value;
+  if (valueClassName) dd.className = valueClassName;
+  item.appendChild(dt);
+  item.appendChild(dd);
+  return item;
+}
+
 export function renderSystemInfo(systeminfo = {}, previewPathCount = null) {
   const container = document.getElementById("systeminfo");
   container.innerHTML = ""; // vorherigen Inhalt löschen
   const info = systeminfo || {};
 
-  // 🧱 Haupt-Wrapper
   const section = document.createElement("section");
   section.className = "systeminfo";
-
-  // 🔹 Linke Spalte – CPU, Load, RAM, Swap
-  const leftColumn = document.createElement("div");
-  leftColumn.className = "info-column left";
+  const grid = document.createElement("dl");
+  grid.className = "kv-grid";
 
   const cpu = info.cpu || {};
   const cores = Array.isArray(cpu.per_core) ? cpu.per_core : [];
   const pressure = cpu.pressure;
-  const leftEntries = [
+  const entries = [
     ["CPU-Auslastung", formatPercent(info.cpu_percent)
       + (cpu.logical_cores ? ` von ${cpu.logical_cores} vCPU` : "")],
-    ["Je Kern", cores.length
-      // Line breaks only between values: no-break space before the separator.
-      ? cores.map(core => formatNumber(core.busy, 0)).join("\u00a0· ") + "\u00a0%"
-      : "–"],
     ["Steal / I/O-Wait", cpu.steal_percent == null
       ? "–"
       : `${formatPercent(cpu.steal_percent)} / ${formatPercent(cpu.iowait_percent)}`],
+    // Line break only after "·"; formatPercent already keeps "%" with its number.
     ["CPU-Druck (PSI)", pressure
-      ? `10s ${formatPercent(pressure.some_avg10)} · 60s ${formatPercent(pressure.some_avg60)}`
+      ? `10s\u00a0${formatPercent(pressure.some_avg10)}\u00a0· 60s\u00a0${formatPercent(pressure.some_avg60)}`
       : "nicht verfügbar"],
     ["Load Average", info.loadavg?.map(n => n.toFixed(2)).join(" / ") ?? "–"],
     ["RAM (genutzt)", formatBytes(info.memory?.used) + " / " + formatBytes(info.memory?.total)],
     ["Swap", formatBytes(info.swap?.used) + " / " + formatBytes(info.swap?.total)],
-  ];
-
-  for (const [label, value] of leftEntries) {
-    const dt = document.createElement("dt");
-    dt.textContent = label;
-    const dd = document.createElement("dd");
-    dd.textContent = value;
-    if (label === "Je Kern") dd.className = "per-core";
-    leftColumn.appendChild(dt);
-    leftColumn.appendChild(dd);
-  }
-
-  // 🔸 Rechte Spalte – Festplatte, Netzwerk, Temperatur
-  const rightColumn = document.createElement("div");
-  rightColumn.className = "info-column right";
-
-  const rightEntries = [
     ["Festplatte", formatBytes(info.disk?.used) + " / " + formatBytes(info.disk?.total)],
     ["Netzwerk RX", formatMbit(info.net_mbit_rx)],
     ["Netzwerk TX", formatMbit(info.net_mbit_tx)],
-    ["Temperatur", (info.temperature_celsius ?? "–") + " °C"],
+    ["Temperatur", (info.temperature_celsius ?? "–") + " °C"],
     ["Vorschau-Transcoder", typeof previewPathCount === "number" ? String(previewPathCount) : "–"],
   ];
+  for (const [label, value] of entries) grid.appendChild(keyValue(label, value));
 
-  for (const [label, value] of rightEntries) {
-    const dt = document.createElement("dt");
-    dt.textContent = label;
-    const dd = document.createElement("dd");
-    dd.textContent = value;
-    rightColumn.appendChild(dt);
-    rightColumn.appendChild(dd);
-  }
+  // Per-core values as a full row; line breaks only between values
+  // (no-break space before each separator).
+  grid.appendChild(keyValue("Je Kern", cores.length
+    ? cores.map(core => formatNumber(core.busy, 0)).join("\u00a0· ") + "\u00a0%"
+    : "–", "kv-wide", "per-core"));
 
-  // 📦 Spalten zusammenführen
-  section.appendChild(leftColumn);
-  section.appendChild(rightColumn);
+  section.appendChild(grid);
   for (const hint of Array.isArray(cpu.hints) ? cpu.hints : []) {
     if (!CPU_HINTS[hint]) continue;
     const note = document.createElement("p");

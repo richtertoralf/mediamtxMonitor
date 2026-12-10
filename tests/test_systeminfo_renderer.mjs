@@ -43,18 +43,21 @@ const {renderSystemInfo} = await import(
 );
 
 // Host, Adressen und Datenalter stehen im Kopfband (test_topbar_renderer.mjs); der Block
-// enthält nur noch die beiden Wertespalten und Hinweise.
+// enthält das Schlüssel/Wert-Raster und Hinweise (#68).
 renderSystemInfo(null);
-assert.equal(container.children[0].children.length, 2);
-assert.doesNotMatch(source, /system-identity|data-age/);
+assert.equal(container.children[0].children.length, 1);
+assert.equal(container.children[0].children[0].tagName, "dl");
+assert.equal(container.children[0].children[0].className, "kv-grid");
+assert.doesNotMatch(source, /system-identity|data-age|info-column/);
+
+// Jedes Paar ist ein eigenes Element: Beschriftung und Wert direkt nebeneinander.
+const entries = grid => Object.fromEntries(grid.children.map(item => {
+  assert.equal(item.tagName, "div");
+  assert.deepEqual(item.children.map(child => child.tagName), ["dt", "dd"]);
+  return [item.children[0].textContent, item.children[1].textContent.replace(/\s/gu, " ")];
+}));
 
 // CPU mit Bezugsbasis, Werten je Kern, getrennter Steal-Zeit, PSI und Hinweisen.
-const entries = column => Object.fromEntries(
-  column.children.reduce((pairs, child, index, all) =>
-    index % 2 === 0
-      ? [...pairs, [child.textContent, all[index + 1].textContent.replace(/\s/gu, " ")]]
-      : pairs, []),
-);
 renderSystemInfo({
   host: "mediamtx-01",
   cpu_percent: 87.5,
@@ -67,18 +70,26 @@ renderSystemInfo({
   },
 }, 3);
 const section = container.children[0];
-const left = entries(section.children[0]);
-const right = entries(section.children[1]);
-assert.equal(left["CPU-Auslastung"], "87.5 % von 4 vCPU");
-assert.equal(left["Je Kern"], "99 · 97 · 98 · 96 %");
-// Many cores wrap between values only: no-break space before each separator (#38).
-const perCore = section.children[0].children[3];
-assert.equal(perCore.className, "per-core");
-assert.equal(perCore.textContent, "99\u00a0· 97\u00a0· 98\u00a0· 96\u00a0%");
-assert.equal(left["Steal / I/O-Wait"], "12.3 % / 0.4 %");
-assert.equal(left["CPU-Druck (PSI)"], "10s 31.2 % · 60s 18.0 %");
-assert.equal(right["Vorschau-Transcoder"], "3");
-const hints = section.children.slice(2).map(child => child.textContent);
+const grid = section.children[0];
+const values = entries(grid);
+assert.deepEqual(Object.keys(values), [
+  "CPU-Auslastung", "Steal / I/O-Wait", "CPU-Druck (PSI)", "Load Average", "RAM (genutzt)", "Swap",
+  "Festplatte", "Netzwerk RX", "Netzwerk TX", "Temperatur", "Vorschau-Transcoder", "Je Kern",
+]);
+assert.equal(values["CPU-Auslastung"], "87.5 % von 4 vCPU");
+assert.equal(values["Je Kern"], "99 · 97 · 98 · 96 %");
+// The per-core values take a full row at the end and wrap between values only:
+// no-break space before each separator (#38, #68).
+const perCoreItem = grid.children.at(-1);
+assert.equal(perCoreItem.className, "kv kv-wide");
+assert.equal(perCoreItem.children[1].className, "per-core");
+assert.equal(perCoreItem.children[1].textContent, "99\u00a0· 97\u00a0· 98\u00a0· 96\u00a0%");
+assert.equal(grid.children[0].className, "kv");
+assert.equal(values["Steal / I/O-Wait"], "12.3 % / 0.4 %");
+assert.equal(values["CPU-Druck (PSI)"], "10s 31.2 % · 60s 18.0 %");
+assert.equal(grid.children[2].children[1].textContent, "10s\u00a031.2\u202f%\u00a0· 60s\u00a018.0\u202f%");
+assert.equal(values["Vorschau-Transcoder"], "3");
+const hints = section.children.slice(1).map(child => child.textContent);
 assert.equal(hints.length, 3);
 assert.match(hints[0], /CPU-Sättigung/);
 assert.match(hints[1], /Steal-Zeit/);
@@ -89,5 +100,6 @@ renderSystemInfo({cpu_percent: 12});
 const plain = entries(container.children[0].children[0]);
 assert.equal(plain["CPU-Auslastung"], "12.0 %");
 assert.equal(plain["CPU-Druck (PSI)"], "nicht verfügbar");
-assert.equal(entries(container.children[0].children[1])["Vorschau-Transcoder"], "–");
-assert.equal(container.children[0].children.length, 2);
+assert.equal(plain["Vorschau-Transcoder"], "–");
+assert.equal(plain["Je Kern"], "–");
+assert.equal(container.children[0].children.length, 1);
