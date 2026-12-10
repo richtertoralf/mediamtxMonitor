@@ -99,8 +99,6 @@ version_is_at_least() {
 }
 version_is_at_least "$MEDIAMTX_VERSION" "$MINIMUM_MEDIAMTX_VERSION" || \
   fail "MediaMTX v$MEDIAMTX_VERSION wird nicht unterstützt; erforderlich ist v$MINIMUM_MEDIAMTX_VERSION oder neuer."
-printf 'Verwendete MediaMTX-Version für den Fresh-Pfad: v%s\n' "$MEDIAMTX_VERSION"
-printf 'Die automatische Ergänzung der offiziellen MediaMTX-Konfiguration nutzt die MediaMTX-v1.21-Konfiguration.\n'
 
 read_runtime_version() {
   local info_json="$1"
@@ -263,6 +261,9 @@ if [ "$foreign_path" = true ]; then
 elif [ "$binary_present" = false ] && [ "$config_present" = false ] && [ "$unit_present" = false ] && [ -z "$path_mediamtx" ]; then
   INSTALL_MODE=fresh
   printf 'Keine vorhandene MediaMTX-Installation erkannt.\n'
+  printf 'MediaMTX v%s wird installiert.\n' "$MEDIAMTX_VERSION"
+  printf 'Die MediaMTX-Konfiguration wird aus der mediamtx.yml von Release v%s erzeugt\n' "$MEDIAMTX_VERSION"
+  printf 'und um API, RTSP, WebRTC und die Vorschauregel ergänzt.\n\n'
 elif [ "$binary_present" = true ] && [ "$config_present" = true ] && [ "$unit_present" = true ]; then
   if [ ! -x "$MEDIAMTX_BIN" ] || [ ! -r "$MEDIAMTX_CONFIG" ] || ! systemctl is-active --quiet mediamtx.service; then
     printf 'Unvollständige MediaMTX-Installation erkannt.\n\n' >&2
