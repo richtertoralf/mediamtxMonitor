@@ -59,13 +59,15 @@ class FakeElement {
 }
 
 const elements = Object.fromEntries(
-  ["streams", "no-streams", "page-title", "topbar-ctx", "topbar-conn", "foot-version", "systeminfo"]
+  ["streams", "no-streams", "page-title", "topbar-ctx", "topbar-conn", "foot-version", "systeminfo",
+    "mode-toggle"]
     .map(id => [id, new FakeElement()]),
 );
 globalThis.document = {
   title: "",
   createElement: tagName => new FakeElement(tagName),
   getElementById: id => elements[id] ?? null,
+  documentElement: new FakeElement("html"),
 };
 globalThis.window = {location: {hostname: "monitor.example"}};
 
