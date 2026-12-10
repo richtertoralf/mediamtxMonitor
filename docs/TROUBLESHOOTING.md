@@ -42,8 +42,8 @@ sudo journalctl -u mediamtx-collector -f
 sudo ss -lntup | grep -E ':8554|:1935|:8888|:8889|:8890|:9997|:8080|:6379'
 ```
 
-Bei MediaMTX v1.21.0 bis v1.21.3 sind RTSP 8554, RTMP 1935, HLS 8888, WebRTC
-8889, SRT 8890 und Control API 9997 die Standardports. Port 8080 gehört zum Monitor.
+Standardports von MediaMTX: RTSP 8554, RTMP 1935, HLS 8888, WebRTC 8889, SRT
+8890 und Control API 9997. Port 8080 gehört zum Monitor, 6379 zu Redis.
 
 ## Control API
 
@@ -105,17 +105,7 @@ Bei einer leeren oder unerwartet unveränderten Anzeige deshalb immer
 `collected_at` beziehungsweise das im Dashboard angezeigte Datenalter gemeinsam
 mit den Collector-Logs und der Erreichbarkeit der Control API prüfen.
 
-Die Antwort von `GET /api/streams` enthält folgende Top-Level-Felder:
-
-| Feld | Bedeutung |
-|---|---|
-| `streams` | Liste des aktuellen normalisierten Stream-Snapshots; leer, wenn kein lesbarer Snapshot vorliegt |
-| `collected_at` | Unix-Zeitpunkt des letzten erfolgreichen Collector-Snapshots oder `null` |
-| `mediamtx_version` | in jedem Collector-Zyklus über `/v3/info` beobachtete MediaMTX-Version; unabhängig von der Streamliste, bei fehlender Beobachtung `null` |
-| `mediamtx_started` | in jedem Collector-Zyklus über `/v3/info` beobachteter Startzeitpunkt; ändert sich bei einem MediaMTX-Neustart |
-| `snapshot_refresh_ms` | konfiguriertes Aktualisierungsintervall für Snapshot-Daten in Millisekunden |
-| `streamlist_refresh_ms` | konfiguriertes HTTP-Pollingintervall der Streamliste in Millisekunden |
-| `systeminfo` | aktueller System-Snapshot; leeres Objekt, wenn keiner lesbar ist |
+Die Felder der Antwort beschreibt [ARCHITECTURE.md](ARCHITECTURE.md#http-api).
 
 ## RTSP-Teststream
 
@@ -169,11 +159,8 @@ Die Weboberfläche verwendet die effektive Preview-Basis und hängt
 `/__preview__/<Stream>` an. Die URL muss vom Browser erreichbar sein und bei
 einem HTTPS-Dashboard Mixed-Content-Regeln berücksichtigen. Meldet der Start
 keine Preview-Basis, ist MediaMTX nicht erreichbar oder WebRTC dort abgeschaltet;
-dann `webrtc_base_url` setzen. Reuse verlangt die WebRTC-URL explizit; die API-URL kann bei eindeutigem
-Dienstaufruf ohne Overrides aus YAML ermittelt oder ausdrücklich gesetzt werden.
-YAML-Datei, Dienstkonfiguration und `MTX_*`-Overrides sind bei ihrer Wahl zu
-berücksichtigen. Ein API-Verbindungsfehler beweist nicht `api: false`.
-
+dann `webrtc_base_url` setzen ([MediaMTX-Endpoints](INSTALLATION.md#mediamtx-endpoints)).
+Ein API-Verbindungsfehler beweist nicht `api: false`.
 
 ## CPU-Anzeige und Hinweise
 
@@ -201,7 +188,7 @@ Ausgangsdaten haben.
 
 ## `auto.crt: permission denied`
 
-Dieser Fehler weist in diesem Projekt auf eine falsche MediaMTX-Unit hin, die
+Dieser Fehler weist auf eine MediaMTX-Unit hin, die
 `User=mediamtxmon` oder eine andere eingeschränkte Identität enthält. Die
 getestete `mediamtx.service` enthält kein `User=` und kein `Group=`; MediaMTX
 läuft damit als systemd-Standardbenutzer root. Die Monitor-Dienste bleiben davon

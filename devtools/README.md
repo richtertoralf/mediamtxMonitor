@@ -1,101 +1,70 @@
-# devtools – Verifikation und Dev-Deployment
+# devtools – Prüfung, Dev-Deployment und Release
 
-Dieses Verzeichnis enthält die Hilfsskripte für die Entwicklung des MediaMTX
-Monitor. Dieses Dokument beschreibt den Entwicklungs-, Verifikations- und
-Dev-Deployment-Workflow verbindlich.
+Hilfsskripte für die Entwicklung des MediaMTX Monitor und der dazugehörige
+Arbeitsablauf.
 
 ## verify.sh
 
-Der gemeinsame mechanische Prüfpfad für lokale Änderungen ist:
+Der gemeinsame lokale Prüfpfad:
 
 ```bash
 ./devtools/verify.sh
 ```
 
+Er führt die Python-Unit-Tests, eine Python-Syntaxprüfung, die
+JavaScript-Renderer-Tests, eine Syntaxprüfung der Shell-Skripte, `shellcheck` (falls installiert) und die
+Whitespace-Prüfung von Git aus. Er deployt nichts, committet nichts und pusht
+nichts.
+
 Ablauf einer Änderung:
 
-1. Den vollständigen Diff lesen, jede Änderung ihrem Zweck zuordnen und
-   sicherstellen, dass keine unbeabsichtigten Produkt-, Konfigurations- oder
-   Deploymentänderungen enthalten sind.
-2. Die fachlich zuständige Dokumentation der betroffenen Bereiche prüfen; die
-   verbindlichen Grundlagen sind in `README.md` unter „Dokumentation“
-   verlinkt.
-3. Die für die konkrete Änderung relevanten Prüfungen durchführen. Für
-   Änderungen an Anwendung, Konfiguration oder anderen von diesem Prüfpfad
-   abgedeckten Artefakten ist `./devtools/verify.sh` der gemeinsame
-   mechanische Prüfpfad. Bei reinen Dokumentations- oder
-   Agenten-Instruktionsänderungen darf darauf verzichtet werden, wenn der
-   Prüfpfad den geänderten Bereich nicht prüft.
-4. Anschließend den vollständigen `git diff` sowie `git status --short`
-   prüfen.
-5. Nicht ausgeführte, übersprungene oder fehlgeschlagene Prüfungen und
-   verbleibende Risiken im Abschlussbericht nennen; ein bewusst
-   ausgelassener Lauf von `./devtools/verify.sh` wird dort ausdrücklich
-   genannt. Ein erfolgreicher mechanischer Lauf ersetzt die fachliche
-   Bewertung nicht.
+1. Die zuständige Dokumentation lesen (Verweise in der README unter
+   „Documentation“).
+2. Ändern und `./devtools/verify.sh` ausführen. Bei reinen
+   Dokumentationsänderungen darf der Lauf entfallen, wenn er den geänderten
+   Bereich nicht prüft.
+3. Den vollständigen `git diff` und `git status --short` lesen: Jede Änderung
+   hat einen Zweck, keine unbeabsichtigte Produkt-, Konfigurations- oder
+   Deploymentänderung ist enthalten.
+4. Im Pull Request nennen, was geprüft wurde, was nicht und welche Risiken
+   bleiben. Ein erfolgreicher Lauf ersetzt die fachliche Bewertung nicht.
 
-Die Verifikation führt kein Deployment, keinen Commit und keinen Push aus. Der
-Deployment-Vergleich und das echte Deployment bleiben davon getrennte Schritte.
+Für die Renderer-Tests braucht `verify.sh` das Kommando `node`; `npm` ist
+nicht nötig. Node.js ist keine Laufzeitabhängigkeit: Eine Installation liefert
+die statischen Frontend-Dateien unverändert aus.
 
-Für die JavaScript-Renderer-Tests benötigt `verify.sh` das Kommando `node` und
-damit eine lokale Node.js-Installation. Die Tests verwenden `node` direkt;
-`npm` ist dafür nicht erforderlich. Node.js ist keine Laufzeitabhängigkeit des
-produktiven MediaMTX Monitor: Eine normale Produktionsinstallation verwendet
-die ausgelieferten statischen Frontend-Dateien und benötigt dafür kein Node.js.
+## Entwicklungsinstallation
 
-## Prinzip
-
-Entwicklung und Versionskontrolle erfolgen im Git-Repository:
+Entwickelt wird im Git-Checkout, etwa `~/mediamtxMonitor`. Zum Ausprobieren
+dient eine normale Installation auf einer eigenen Test- oder
+Entwicklungsmaschine unter `/opt/mediamtx-monitoring-backend`. Dateien unter
+`/opt` werden nicht direkt bearbeitet; der Checkout ist die Quelle.
 
 ```text
-~/mediamtxMonitor
+~/mediamtxMonitor  →  deploy-dev.sh  →  /opt/mediamtx-monitoring-backend  →  Browser
 ```
 
-Die laufende Entwicklungsinstallation liegt unter:
+Ersteinrichtung auf einer frischen Maschine (`install.sh` bricht ab, wenn der
+Monitor schon installiert ist):
 
-```text
-/opt/mediamtx-monitoring-backend
-```
-
-Das Git-Repository ist die **Source of Truth**. Dateien unter `/opt` werden nicht direkt bearbeitet.
-
-```text
-Entwicklungsumgebung
-      ↓
-~/mediamtxMonitor
-      ↓
-deploy-dev.sh
-      ↓
-/opt/mediamtx-monitoring-backend
-      ↓
-Browser
+```bash
+git clone https://github.com/richtertoralf/mediamtxMonitor.git ~/mediamtxMonitor
+cd ~/mediamtxMonitor
+sudo ./install.sh
+./devtools/deploy-dev.sh --dry-run   # erwartet: „Keine deploybaren Änderungen gefunden.“
 ```
 
 ## deploy-dev.sh
 
-Ein Dev-Deployment setzt eine zuvor verifizierte Änderung voraus.
-
-Änderungen zunächst nur anzeigen:
+Ein Dev-Deployment setzt eine geprüfte Änderung voraus.
 
 ```bash
-./devtools/deploy-dev.sh --dry-run
+./devtools/deploy-dev.sh --dry-run   # nur vergleichen, verändert nichts
+./devtools/deploy-dev.sh             # übertragen
 ```
 
-Dieser reine Vergleich verändert keine Dateien und darf ohne zusätzliche
-Freigabe ausgeführt werden.
-
-Änderungen nach ausdrücklicher Freigabe deployen:
-
-```bash
-./devtools/deploy-dev.sh
-```
-
-Dieser Schritt verwendet `sudo`, schreibt außerhalb des Repositories und kann
-Dienste neu starten. Er wird ausschließlich nach ausdrücklicher Freigabe
-ausgeführt. Danach den Zustand der laufenden Anwendung beziehungsweise des
-Browsers prüfen und das Ergebnis berichten.
-
-Übertragen werden:
+Der zweite Aufruf verwendet `sudo`, schreibt außerhalb des Repositories und
+kann Dienste neu starten. Übertragen werden:
 
 ```text
 bin/                  → /opt/mediamtx-monitoring-backend/bin/
@@ -110,80 +79,33 @@ systemd/mediamtx-system.service    → /etc/systemd/system/mediamtx-system.servi
 `__pycache__/` und `*.pyc` werden ignoriert.
 
 Weicht die installierte `collector.yaml` von der Vorlage des Checkouts ab,
-ersetzt das Skript sie vollständig. Damit gehen die Werte verloren, die der
-Installer eingetragen hat (`api_base_url`, `webrtc_base_url`), und alle
-übrigen lokalen Änderungen. `--dry-run` zeigt die Abweichung vorher an.
+ersetzt das Skript sie vollständig. Dabei gehen die vom Installer eingetragenen
+Werte (`api_base_url`, `webrtc_base_url`) und alle lokalen Änderungen
+verloren; `--dry-run` zeigt die Abweichung vorher an.
 
-Die drei projekt-eigenen Monitor-Units werden nur bei inhaltlichen Abweichungen
-installiert. Danach lädt das Skript systemd genau einmal neu. Bei Änderungen an
-Backend, `collector.yaml` oder einer Monitor-Unit werden die Monitoring-Dienste
-neu gestartet. Bei reinen Frontend-Änderungen genügt anschließend ein
-Browser-Reload. `mediamtx.service` und die MediaMTX-Konfiguration werden vom
-Dev-Deployment nicht verwaltet.
+Die drei Monitor-Units werden nur bei inhaltlichen Abweichungen installiert;
+danach lädt das Skript systemd einmal neu. Bei Änderungen an Backend,
+`collector.yaml` oder einer Unit startet es die Monitor-Dienste neu; bei reinen
+Frontend-Änderungen genügt ein Browser-Reload. `mediamtx.service` und die
+MediaMTX-Konfiguration verwaltet es nicht.
 
-## Nicht Teil des Dev-Deployments
-
-Dateien außerhalb des Deploy-Umfangs von `deploy-dev.sh` benötigen einen
-separaten, ausdrücklich freizugebenden Installationsschritt. Diese Dateien
-werden bewusst nicht über `deploy-dev.sh` ausgerollt:
-
-```text
-config/monitor-preview-path.yml
-requirements.txt
-install.sh
-uninstall.sh
-```
-
-`config/monitor-preview-path.yml` wird nur von `install.sh` verwendet, um die MediaMTX-Konfiguration unter `/usr/local/etc/mediamtx.yml` zu erzeugen.
-
-Änderungen an `requirements.txt` erfordern eine separate, ausdrücklich
-freizugebende Aktualisierung der Python-vEnv unter
-`/opt/mediamtx-monitoring-backend/venv`.
+Nicht übertragen werden `config/monitor-preview-path.yml` (nur von
+`install.sh` für die `mediamtx.yml` verwendet), `requirements.txt`,
+`install.sh` und `uninstall.sh`. Eine geänderte `requirements.txt` erfordert
+eine eigene Aktualisierung der venv unter
+`/opt/mediamtx-monitoring-backend/venv`, etwa per
+`sudo mediamtx-monitor --upgrade` nach dem Merge.
 
 ## Release
 
-Änderungen werden über Pull Requests nach `main` gemergt; nicht jeder Merge
-erhöht die Version. `mediamtx-monitor --upgrade` installiert den neuesten Stand
-von `main` und erkennt ihn am Commit. Ein Release markiert einen geprüften
-Stand für andere Nutzer:
+Änderungen kommen über Pull Requests nach `main`; nicht jeder Merge erhöht die
+Version. `mediamtx-monitor --upgrade` installiert den neuesten Stand von
+`main` und erkennt ihn am Commit. Ein Release markiert einen geprüften Stand:
 
-1. Auf einem Branch `VERSION` und das Versions-Badge im README erhöhen
+1. Auf einem Branch `VERSION` und das Versions-Badge der README erhöhen
    (`tests/test_readme_badges.py` prüft die Übereinstimmung), Pull Request
    prüfen und mergen.
-2. Den Merge-Commit auf `main` mit einem annotierten Tag `vX.Y.Z` markieren und
-   den Tag pushen.
-3. Ein GitHub-Release zu diesem Tag mit den Änderungen seit dem letzten Release
-   veröffentlichen.
-
-## Frische Neuinstallation einer Dev-VM
-
-`install.sh` ist ausschließlich für eine frische VM vorgesehen. Das Skript ist
-nicht zum Aktualisieren einer bestehenden Installation gedacht und bricht ab,
-wenn relevante Installationsziele bereits vorhanden sind.
-
-```bash
-git clone <repository> ~/mediamtxMonitor
-cd ~/mediamtxMonitor
-sudo ./install.sh --mediamtx-version 1.21.0
-```
-
-Danach sollte:
-
-```bash
-./devtools/deploy-dev.sh --dry-run
-```
-
-melden:
-
-```text
-Keine deploybaren Änderungen gefunden.
-```
-
-## Aktueller Inhalt
-
-```text
-devtools/
-├── README.md
-├── deploy-dev.sh
-└── verify.sh
-```
+2. Den Merge-Commit auf `main` mit einem annotierten Tag `vX.Y.Z` markieren
+   und den Tag pushen. Tags werden nicht verschoben.
+3. Ein GitHub Release zu diesem Tag mit den Änderungen seit dem letzten
+   Release veröffentlichen.

@@ -57,20 +57,20 @@ class SystemIdentityTests(unittest.TestCase):
     def test_returns_two_ipv4_addresses_in_interface_order(self):
         self.assert_server_ips(
             {
-                "eth0": [Address(socket.AF_INET, "192.168.95.18")],
-                "wg0": [Address(socket.AF_INET, "172.16.90.18")],
+                "eth0": [Address(socket.AF_INET, "192.0.2.18")],
+                "wg0": [Address(socket.AF_INET, "198.51.100.18")],
             },
-            ["192.168.95.18", "172.16.90.18"],
+            ["192.0.2.18", "198.51.100.18"],
         )
 
     def test_returns_three_ipv4_addresses(self):
         self.assert_server_ips(
             {
-                "eth0": [Address(socket.AF_INET, "159.69.199.209")],
-                "eth1": [Address(socket.AF_INET, "192.168.97.3")],
-                "wg0": [Address(socket.AF_INET, "172.16.90.17")],
+                "eth0": [Address(socket.AF_INET, "203.0.113.9")],
+                "eth1": [Address(socket.AF_INET, "192.0.2.3")],
+                "wg0": [Address(socket.AF_INET, "198.51.100.17")],
             },
-            ["159.69.199.209", "192.168.97.3", "172.16.90.17"],
+            ["203.0.113.9", "192.0.2.3", "198.51.100.17"],
         )
 
     def test_limits_output_to_first_three_candidates(self):
@@ -95,25 +95,25 @@ class SystemIdentityTests(unittest.TestCase):
                 "eth0": [
                     Address(socket.AF_INET6, "2001:db8::10"),
                     Address(socket.AF_INET, "169.254.10.1"),
-                    Address(socket.AF_INET, "10.77.0.108"),
+                    Address(socket.AF_INET, "10.0.0.108"),
                 ],
                 "docker0": [Address(socket.AF_INET, "172.17.0.1")],
                 "veth123": [Address(socket.AF_INET, "172.18.0.2")],
-                "wg0": [Address(socket.AF_INET, "172.16.90.123")],
+                "wg0": [Address(socket.AF_INET, "198.51.100.123")],
             },
-            ["10.77.0.108", "172.16.90.123"],
+            ["10.0.0.108", "198.51.100.123"],
         )
 
     def test_removes_duplicate_ipv4_addresses(self):
         self.assert_server_ips(
             {
-                "eth0": [Address(socket.AF_INET, "192.168.95.15")],
+                "eth0": [Address(socket.AF_INET, "192.0.2.15")],
                 "wg0": [
-                    Address(socket.AF_INET, "192.168.95.15"),
-                    Address(socket.AF_INET, "172.16.90.15"),
+                    Address(socket.AF_INET, "192.0.2.15"),
+                    Address(socket.AF_INET, "198.51.100.15"),
                 ],
             },
-            ["192.168.95.15", "172.16.90.15"],
+            ["192.0.2.15", "198.51.100.15"],
         )
 
 

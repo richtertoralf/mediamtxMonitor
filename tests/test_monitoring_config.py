@@ -169,7 +169,7 @@ class MonitoringConfigTests(unittest.TestCase):
         for node_id in (
             "local",
             "node-a",
-            "mediamtx18",
+            "monitor-host",
             "cloud01",
             "backup_01",
             "node.example",

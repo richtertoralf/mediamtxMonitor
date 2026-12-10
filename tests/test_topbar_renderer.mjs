@@ -45,8 +45,8 @@ renderTopBarContext({systeminfo: {host: "mediamtx-01", server_ips: ["192.0.2.10"
 assert.deepEqual(contextTexts(), ["Server mediamtx-01 · 192.0.2.10", "MediaMTX v1.21.0", "Streams 2 aktiv"]);
 
 renderTopBarContext({systeminfo: {host: "mediamtx-01",
-  server_ips: ["159.69.199.209", "192.168.97.3", "172.16.90.17", "10.0.0.9"]}}, 0);
-assert.equal(contextTexts()[0], "Server mediamtx-01 · 159.69.199.209 · 192.168.97.3 · 172.16.90.17");
+  server_ips: ["203.0.113.9", "192.0.2.3", "198.51.100.17", "10.0.0.9"]}}, 0);
+assert.equal(contextTexts()[0], "Server mediamtx-01 · 203.0.113.9 · 192.0.2.3 · 198.51.100.17");
 assert.equal(contextTexts()[1], "MediaMTX unbekannt");
 assert.equal(contextTexts()[2], "Streams 0 aktiv");
 

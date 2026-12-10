@@ -1,180 +1,91 @@
-# Arbeitsregeln für Coding-Agenten
+# Instructions for coding agents
 
-Diese Datei ist die einzige allgemeine Arbeitsanweisung für Coding-Agenten in
-diesem Repository. Fachliche und technische Projektregeln stehen in der
-Projektdokumentation und werden hier nicht wiederholt.
+These instructions apply to every coding agent working in this repository.
+`CLAUDE.md` only points to this file. The facts themselves live in the
+documentation listed below; this file does not repeat them.
 
-## Projekt und Navigation
+## Purpose and limits
 
-Dieses Repository enthält den MediaMTX Monitor von Richter Projects. Das
-Git-Repository ist die Source of Truth.
+MediaMTX Monitor is a lean, strictly read-only monitoring tool for one
+[MediaMTX](https://github.com/bluenviron/mediamtx) instance.
 
-Die jeweils zuständige Grundlage vor einer Änderung lesen:
+- Stream, connection and transport data come only from the MediaMTX Control
+  API or from clearly defined derivations of it. Host metrics are a separate,
+  local source. No own measurements against publishers, readers or devices.
+- The monitor never controls streams and never changes MediaMTX, its
+  configuration or the path sections of other applications. Only a fresh
+  installation writes `mediamtx.yml` once.
+- No integrations for specific other applications. Third parties use the
+  documented interfaces: the HTTP API and the Redis contract.
 
-- `README.md`: Überblick, Repository-Landkarte, Installation und Betrieb
-- `docs/ARCHITECTURE.md`: verbindliche Architekturgrenzen, Datenfluss und
-  fachliche Invarianten; vor Änderungen an Architektur, Datenfluss oder
-  Metriksemantik zwingend lesen
-- `docs/CODING_STYLE.md`: Coding- und Dokumentationskonventionen
-- `docs/MEDIAMTX_V1_21_DATA.md`: tatsächlich verfügbare MediaMTX-Rohdaten
-- `docs/TROUBLESHOOTING.md`: Betrieb und Fehlersuche
-- `devtools/README.md`: Entwicklungs-, Verifikations- und
-  Dev-Deployment-Workflow
+## Follow MediaMTX
 
-## Arbeitsweise
+- Use MediaMTX field names, states and semantics; do not invent states,
+  metrics or replacement measurements for data MediaMTX does not provide.
+- When a new MediaMTX version appears, check new, changed and deprecated
+  fields and record version dependencies in `docs/MEDIAMTX_DATA.md`.
 
-- Neue Komponenten, Dienste, Abstraktionsschichten oder Abhängigkeiten nur einführen, wenn ein konkreter Nutzen sie rechtfertigt.
-- Betriebs-, Wartungs- und Fehlersuchaufwand gehören zu den technischen Kosten. Lösungen müssen für ein kleines beziehungsweise ein Einmann-Team nachvollziehbar und wartbar bleiben.
-- Nicht vorsorglich für hypothetische Anforderungen oder Skalierung bauen.
+## Documentation map
 
-- Vor einer Änderung die fachlich zuständige Dokumentation lesen und ihre
-  Vorgaben einhalten.
-- Änderungen klein, nachvollziehbar, kompatibel und einzeln prüfbar halten.
-- Bestehende Struktur, Muster und Abstraktionen bevorzugen; keine neue Schicht,
-  Abhängigkeit oder Framework ohne konkreten, begründeten Nutzen.
-- Bestehende Benutzeränderungen und Secrets schützen.
-- Unklarheiten und erkannte Folgeaufgaben benennen, statt sie nebenbei
-  umzusetzen.
+- `README.md`: overview, installation, update, configuration in short
+- `docs/ARCHITECTURE.md`: components, data flow, Redis key schema, Redis
+  contract, HTTP API, rules for changes; read before changing data flow or
+  metric semantics
+- `docs/MEDIAMTX_DATA.md`: MediaMTX fields used, per protocol, with version
+  dependencies
+- `docs/INSTALLATION.md`: platforms, installer, upgrade, configuration
+- `docs/TROUBLESHOOTING.md`: diagnosis in operation
+- `devtools/README.md`: verification, dev deployment, release
 
-## Auftragsgrenze
+## Implementation
 
-- Nur den erteilten Auftrag umsetzen; größere Verbesserungen als Folgeauftrag
-  dokumentieren.
-- Im Repository dürfen Dateien analysiert und geändert sowie Tests, Git-Diffs
-  und die Verifikation ausgeführt werden.
-- Ohne ausdrückliche Freigabe nicht: `sudo` verwenden, Dateien außerhalb des
-  Repositories ändern, Systemdienste oder externe Komponenten anpassen, ein
-  Deployment ausführen, Abhängigkeiten installieren sowie committen, pushen
-  oder den Branch wechseln.
-- Ohne ausdrücklichen Auftrag verwenden Tests und Prüfungen Fakes oder
-  temporäre Ressourcen und verändern keine laufende Umgebung. Ausdrücklich
-  beauftragte Integrations- oder Runtime-Tests bleiben davon unberührt.
+- Smallest robust solution. Prefer existing structure and patterns. No new
+  service, layer, framework or dependency without a concrete benefit; no
+  precautionary refactoring or building for hypothetical requirements.
+- Code must run with the distribution Python of the supported systems
+  (`docs/INSTALLATION.md`, currently 3.10 or newer); do not use newer language
+  features. The installer and the upgrade manage the venv.
+- Python: module docstring stating responsibility and what the module does
+  not do; type hints for public functions; `pathlib`;
+  `logger = logging.getLogger(__name__)` with parameterized messages; no
+  connections or loops started on import; catch specific exceptions; Redis
+  keys only through `bin/redis_keys.py`.
+- JavaScript: Vanilla JS without a build step. External values reach the DOM
+  only through `textContent` or `escapeHtml` (`static/js/format-utils.js`).
+- Bash: `#!/usr/bin/env bash`, `set -euo pipefail`, quoted variables; scripts
+  must pass `bash -n` and, where installed, `shellcheck`.
+- New identifiers in English. Rename existing German identifiers only within
+  a tested rework, never in bulk.
 
-## Gemeinsame Regeln
+## Protect existing installations
 
-Gemeinsam beschlossene Regeln der Produktfamilie. **Heute** beschreibt den
-vorhandenen Stand, **Ziel** eine beschlossene, noch offene Umsetzung mit
-Issue. Ein Ziel ist kein Auftrag, es nebenbei oder im Vorgriff umzusetzen.
+- Keep the HTTP API and the Redis contract compatible; extend them only with
+  additional fields. An incompatible change raises `contract_version` and is
+  covered by `tests/test_redis_contract.py`.
+- Upgrades keep `collector.yaml`, `mediamtx.yml` and Redis data. New settings
+  need backward-compatible defaults.
+- Credentials, stream keys and target URLs never reach Redis, the API or logs.
 
-- Zuständigkeit: Der Monitor stellt MediaMTX und, auf MediaMTX-Hosts, Redis
-  bereit (Installation und globale Basiskonfiguration). Uninstall und Purge
-  entfernen beide nie. Ziel: ein vorhandenes Redis nicht aktualisieren (#40).
-- Monitoring liest MediaMTX über die Control API. Pfadabschnitte anderer
-  Anwendungen in der MediaMTX-Konfiguration bleiben unangetastet.
-- Verwaltung heute: `mediamtx-monitor --version | --status | --upgrade |
-  --check-config [DATEI]`; Deinstallation mit `sudo ./uninstall.sh` in einer
-  Stufe. Kein `--source`. Ziel (#33, #34): `--help`, `--check` als Alias,
-  `--uninstall` erhält die Konfiguration, `--uninstall --purge` nach
-  Bestätigung; Rückgabecodes 0 in Ordnung, 1 technischer Fehler, 2 ungültige
-  Parameter oder Konfiguration, gestoppte Units sind kein Fehler.
-- Releases: Bei einem beauftragten Release erhält der `main`-Commit einen
-  unveränderlichen Tag `vX.Y.Z` und ein GitHub Release; nicht jeder Commit ist
-  ein Release. Versionsquelle und Badge ändern sich im selben Commit.
-  `--upgrade` darf weiterhin neue Commits des vorgesehenen Branches
-  übernehmen; `--version` nennt Version und Commit.
-- Oberfläche heute: gemeinsame Token-Datei, LIVE nur mit Nachweis. Ziel:
-  Umschalter Hell/Dunkel.
-- Zugang: Ziel ist eine Anmeldung für interaktive Oberflächen; lesende
-  Schnittstellen ohne Geheimnisse und ohne Nebenwirkungen.
-  Konten nach dem Standard „Lokale Benutzerkonten“; keine Sitzungs-, Rollen-
-  oder Kopplungsverfahren auf Vorrat.
-- Python: Unterstützt werden Ubuntu 24.04 LTS mit Python 3.12 und Ubuntu 26.04
-  LTS mit Python 3.14; andere Versionen werden nicht eigens unterstützt oder
-  getestet. Nichts verwenden, was erst nach 3.12 eingeführt wurde, außer
-  ausdrücklich begründet. Bewährte, einfache Lösungen, möglichst wenige
-  Abhängigkeiten, keine experimentellen Frameworks. Die Funktion wird für
-  beide Zielplattformen nachgewiesen, vorzugsweise auf eigener Infrastruktur;
-  GitHub Actions ist keine Pflicht, keine weiteren Versionsmatrizen, keine
-  Mehrfachläufe nur wegen verschiedener GitHub-Ereignisse. Installer und
-  Upgrader prüfen die Python-Kompatibilität und verwalten die venv; die
-  System-Python-Version ersetzen sie nicht. Gilt für jede Änderung;
-  Bestehendes wird nicht allein deswegen umgebaut. Heute abweichend:
-  Installation zusätzlich auf Raspberry Pi OS (64 Bit) dokumentiert; Nachweis
-  für Ubuntu 26.04 mit Python 3.14 steht aus.
-- Tests heute: die Python-Unit-Tests und der JavaScript-Renderer-Test unter
-  `tests/` (Befehl noch nicht dokumentiert). Der Prüfbefehl läuft vor dem
-  Merge vollständig lokal; das Ergebnis steht im PR. Ein Nachweis für Ubuntu
-  26.04 mit Python 3.14 erfolgt vor Release und Feldeinsatz.
-- Neue technische Bezeichner englisch; vorhandene deutsche Bezeichner nur in
-  getesteten Überarbeitungen umbenennen, keine Massenumbenennung.
-- Ausgabe, Ziel: Unveränderte Eingangsdaten und wiederholte Zustandsmeldungen
-  unterbrechen keine laufende Grafik oder Anzeige und bauen sie nicht neu
-  auf. Vorgesehene Wechsel, Zeitsteuerungen und die Wiederherstellung nach
-  einer Unterbrechung bleiben zulässig; ein Regressionstest sichert das.
-- Einfachheit: die kleinste robuste Lösung, nichts auf Vorrat. Keine zweite
-  Implementierung derselben Funktion und kein Sonderweg je Sportart, Marke
-  oder Quelle, wo ein allgemeiner Mechanismus reicht. Vor einer größeren
-  Erweiterung früh und produktübergreifend klären: fachliches Ziel,
-  wiederverwendbare Mechanismen, einfachere Lösung, unvermeidbare
-  Komplexität, was dadurch entfallen kann.
+## Tests and verification
 
-## Dokumentationsregel
+- Run `./devtools/verify.sh` and follow the workflow in `devtools/README.md`.
+- Tests use fakes or temporary resources and never touch a running
+  installation, unless an integration or runtime test is explicitly requested.
+- Do not weaken or delete tests to make a change pass.
 
-Dokumentation ist Teil jeder Änderung und beschreibt den Stand des Branches,
-auf dem sie liegt.
+## Documentation
 
-- Jede verbindliche Aussage hat einen Ort; andere Stellen verweisen darauf.
-  Einen Inhalt erst durch einen Verweis ersetzen, wenn er am Zielort
-  vollständig dokumentiert ist. Überholte Aussagen ersetzen oder entfernen;
-  gültige Informationen nicht ohne fachlichen Grund entfernen, sondern bei
-  Bedarf nach `docs/` verschieben.
-- **Vor jedem Commit:** betroffene Dokumentation im selben Commit
-  nachführen. Ist keine betroffen, entsteht keine künstliche Änderung.
-- **Vor jedem Merge:** Umsetzung gegen die betroffene Dokumentation und die
-  geltenden Regeln prüfen; Folgen für andere Repositories und gemeinsame
-  Schnittstellen nennen; Roadmap (`docs/PRIORITAETEN.md`) und Aufgabenstatus
-  auf den tatsächlichen Stand bringen.
-- **Vor jedem Release:** Installation, Konfiguration, Schnittstellen,
-  Bedienung und bekannte Einschränkungen gegen den Release-Stand abgleichen.
-  Nichts Erledigtes steht als offen, nichts Ungeprüftes als abgenommen. Der
-  Release-PR nennt, was fachlich hinzukam, und den Umfang seit dem letzten
-  Release (`git diff --shortstat <letzter Tag>..HEAD`).
-- Unnötige Duplikation zwischen Dokumentations- und Instruktionsquellen
-  vermeiden. Technische Wahrheit kann je nach Sachverhalt auch in Code, Tests
-  oder Konfiguration liegen.
-- Geändertes Verhalten, geänderte Verträge und geänderte Workflows werden in
-  der zuständigen bestehenden Datei nachgeführt, nicht in dieser Datei
-  dupliziert.
-- Keine agentenspezifischen Kopien von Projekt-, Verifikations- oder
-  Deploymentregeln und keine agentenspezifischen Skill- oder
-  Instruktionsverzeichnisse anlegen.
-- `CLAUDE.md` verweist ausschließlich auf diese Datei.
+- Document only implemented behaviour. Update the responsible document in the
+  same change; each statement has one place, other places link to it.
+- No planning documents in the repository; priorities and plans live in
+  GitHub issues, pull requests and milestones.
 
-## README
+## Boundaries for agents
 
-Die README ist die öffentliche Einstiegsseite für Anwender, Interessenten und
-Mitwirkende; Vertiefendes steht in `docs/`.
-
-- Nutzen vor technischen Details. Gliederung und Überschriften passend zum
-  Produkt wählen.
-- Nur tatsächlich vorhandene Funktionen und Befehle als verfügbar
-  beschreiben; Erprobtes und Geplantes getrennt kennzeichnen.
-- Einen Entwicklungsstatus nur nennen, wenn er nachvollziehbar belegt ist:
-  **Konzept** (keine nutzbare Implementierung), **In Entwicklung**
-  (begonnen, eventuell noch nicht installierbar; nennen, was funktioniert und
-  wie man es ausprobiert), **Im Praxistest** (bei mindestens einem realen
-  Einsatz betreut erprobt, datierter Beleg in `docs/`), **Im Einsatz**
-  (wiederholt produktiv genutzt, Beleg in `docs/`), **Archiviert**. Fehlen
-  Belege, die Aussage weglassen; Installations- und Upgradeprüfungen belegen
-  keinen Praxiseinsatz.
-- Nur verifizierte Informationen aufnehmen: Aussagen zuerst an Code und
-  Dokumentation prüfen; was sich nicht bestätigen lässt, weglassen. Fehlende
-  Dokumentation ist kein Beleg für eine fehlende Funktion.
-- Einschränkungen nur nennen, wenn sie nachgewiesen und für Anwender relevant
-  sind; keine vermuteten Risiken, vorsorglichen Warnhinweise oder künstlich
-  offenen Fragen. Lieber kürzer und sachlich richtig als ausführlich mit
-  Annahmen.
-- Alles Notwendige steht in diesem Repository. Nicht auf nicht öffentliche
-  Repositories als notwendige Quelle verweisen.
-- Der Leitgedanke von RICHTER.PROJECTS, „Möglichkeiten schaffen.“, ist
-  erkennbar, in eigenen Worten passend zum Produkt.
-- Natürliches, sachliches Deutsch ohne Werbe- und Füllformeln; vorhandene
-  Bilder und Beispiele erhalten.
-
-## Verifikation und Abschluss
-
-- Der kanonische Entwicklungs-, Verifikations- und Dev-Deployment-Workflow
-  steht in `devtools/README.md` und wird von dort befolgt.
-- Im Abschlussbericht wahrheitsgemäß nennen, welche Aktionen und Prüfungen
-  ausgeführt wurden, welche nicht ausgeführt wurden oder fehlgeschlagen sind
-  und welche Risiken verbleiben.
+- Without explicit approval: no `sudo`, no changes outside the repository, no
+  deployment (`devtools/deploy-dev.sh` without `--dry-run`), no installing
+  dependencies, no commit, push, branch switch or merge.
+- Protect user changes and secrets in the working tree.
+- Name open questions and follow-up work instead of doing it on the side.
+- In the final report, state what was done, which checks ran, which did not
+  or failed, and what risks remain.

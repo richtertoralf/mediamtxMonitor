@@ -1,6 +1,5 @@
-/* RICHTER.PROJECTS UI-Tokens · Referenzdatei zu docs/standards/ui.md · Version 1.0 (ADR-004, 2026-11-06)
-   Verwendung: Datei in das static-Verzeichnis der Anwendung kopieren, Versionskommentar behalten,
-   vorhandene Variablen darauf abbilden (z. B. --ok: var(--rp-ok)). Keine externen Schriften, keine Abhängigkeiten.
+/* Design-Tokens des Dashboards: Farben, Schrift, Raster und Dichte als CSS-Variablen.
+   style.css bildet seine Variablen darauf ab (z. B. --ok: var(--rp-ok)). Keine externen Schriften, keine Abhängigkeiten.
    Modus:   <html data-mode="dark|light">   Standard ohne Attribut: dark (Betrieb, Monitoring, Diagnose)
    Dichte:  <html data-density="compact|comfortable">   Standard ohne Attribut: compact (Betrieb)
    Beide Attribute dürfen auch auf einem Wrapper-Element stehen (Referenzseite). */
