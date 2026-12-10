@@ -150,4 +150,8 @@ def normalize_stream(
     for field in ("availableTime", "onlineTime", "confName"):
         if path.get(field) is not None:
             normalized[field] = path[field]
+    # Since MediaMTX v1.22: whether a recorder is active for the path. Missing
+    # (older versions) stays missing and means unknown.
+    if isinstance(path.get("recording"), bool):
+        normalized["recording"] = path["recording"]
     return normalized

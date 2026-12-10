@@ -570,3 +570,13 @@ assert.doesNotMatch(staticSource, /<img\b/);
     forwardDestinations: []}, "").innerHTML;
   assert.doesNotMatch(noForward, /stream-badge|tally|LIVE/);
 }
+
+// Aufnahmestatus von MediaMTX ab v1.22: REC nur bei recording === true.
+{
+  const card = recording => renderStreamCard({name: "cam", available: true, online: true,
+    readers: [], forwardDestinations: [], ...(recording === undefined ? {} : {recording})}, "").innerHTML;
+  assert.match(card(true), /class="stream-badge stream-badge-rec" title="MediaMTX meldet einen aktiven Recorder für diesen Pfad">REC</);
+  for (const value of [false, undefined, "true", 1]) {
+    assert.doesNotMatch(card(value), /stream-badge-rec|>REC</);
+  }
+}

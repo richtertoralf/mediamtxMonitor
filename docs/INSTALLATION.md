@@ -28,7 +28,7 @@ Die Laufzeit benötigt MediaMTX v1.21.0 oder neuer
 
 `sudo ./install.sh` wählt automatisch zwischen zwei Wegen:
 
-- **Fresh-Installation:** richtet MediaMTX (standardmäßig v1.21.3, abweichend
+- **Fresh-Installation:** richtet MediaMTX (standardmäßig v1.22.1, abweichend
   mit `--mediamtx-version VERSION`) zusammen mit Redis, FFmpeg, der Python-venv
   und den Monitor-Diensten ein. Der Installer erkennt die Architektur über
   `/etc/os-release`, `dpkg --print-architecture` und `uname -m`, lädt Binary
@@ -36,7 +36,8 @@ Die Laufzeit benötigt MediaMTX v1.21.0 oder neuer
   prüft dessen SHA-256-Summe. In der `mediamtx.yml` aktiviert er API, RTSP und
   WebRTC und ergänzt ausschließlich die On-Demand-Vorschauregel
   ([Konfigurationsänderungen](#installation-aktualisierung-entfernen)). Ein
-  vollständiger Fresh-Lauf ist auf Ubuntu Server 24.04 LTS (amd64) geprüft.
+  vollständiger Fresh-Lauf ist auf Ubuntu Server 24.04 LTS (amd64) mit
+  MediaMTX v1.22.1 und v1.21.0 geprüft.
 - **Wiederverwendung (Reuse):** Ist bereits eine vollständige
   MediaMTX-Installation vorhanden, prüft der Installer Binary, Unit und
   globale Konfiguration nur und verändert sie nicht. Control API, WebRTC und

@@ -89,7 +89,10 @@ und schließlich die Darstellung. Messwerte sind noch keine Bewertung.
 MediaMTX ist die einzige Quelle für die aktuell existierenden Publisher und
 Reader. Der Collector liest die Pfadliste etwa einmal pro Sekunde
 (`collector.interval_seconds`) und fragt in diesem schnellen Pfad nur die
-Detaillisten der dort tatsächlich referenzierten Verbindungstypen ab. Nach
+Detaillisten der dort tatsächlich referenzierten Verbindungstypen ab. Die
+Reader stehen in der Pfadliste; nur wenn das Array fehlt oder kürzer als
+`readerCount` ist (ab MediaMTX v1.22), liest er die Reader-Liste des Pfades
+nach. Nach
 jeder erfolgreichen Pfadabfrage ersetzt er den aktuellen Snapshot vollständig.
 Eine fehlgeschlagene Abfrage überschreibt nichts; der letzte Stand altert.
 
@@ -98,7 +101,8 @@ MediaMTX speichert er als eigene Werte, damit die API sie auch bei leerer
 Streamliste liefert und ein MediaMTX-Neustart sofort erkennbar ist.
 
 Forward-Ziele, statische Quellen und die optionale JSON-Diagnosedatei
-aktualisiert der Collector seltener, standardmäßig alle 5 Sekunden.
+aktualisiert der Collector seltener, standardmäßig alle 5 Sekunden. Pfade mit
+`forwardDestCount` 0 fragt er dabei nicht ab.
 Forward-Ziele tragen ihre eigene Messzeit, die ein späterer Snapshot nicht
 verjüngt.
 

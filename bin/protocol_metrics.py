@@ -77,8 +77,19 @@ def build_protocol_metrics(
     if family in {"rtsp", "webrtc"} and direction == "publisher":
         if details.get("inboundRTPPacketsJitter") is not None:
             gauges["jitter_ms"] = details["inboundRTPPacketsJitter"]
-    if family == "rtsp" and details.get("transport") is not None:
-        metadata["transport"] = details["transport"]
+    if family == "rtsp":
+        # MediaMTX v1.22 renamed the session fields; older versions and
+        # forward destinations still use transport and profile.
+        for target, names in (
+            ("transport", ("transportProtocol", "transport")),
+            ("transport_profile", ("transportProfile", "profile")),
+        ):
+            value = next(
+                (details[name] for name in names if details.get(name) is not None),
+                None,
+            )
+            if value is not None:
+                metadata[target] = value
     if family == "webrtc":
         for source, target in (
             ("peerConnectionEstablished", "peer_connection_established"),
