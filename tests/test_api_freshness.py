@@ -166,8 +166,8 @@ class ApiFreshnessTests(unittest.TestCase):
 
     def test_api_preserves_system_hostname_and_ipv4_addresses(self):
         systeminfo = {
-            "host": "mediamtx18",
-            "server_ips": ["192.168.95.18", "172.16.90.18"],
+            "host": "monitor-host",
+            "server_ips": ["192.0.2.18", "198.51.100.18"],
         }
         values = {
             self.api.REDIS_KEY: json.dumps([]),

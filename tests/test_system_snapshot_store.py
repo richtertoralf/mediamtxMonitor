@@ -27,9 +27,9 @@ class SystemSnapshotStoreTests(unittest.TestCase):
         snapshot = {
             "host": "mediamtx-02",
             "server_ips": [
-                "159.69.199.209",
-                "192.168.97.3",
-                "172.16.90.17",
+                "203.0.113.9",
+                "192.0.2.3",
+                "198.51.100.17",
             ],
             "cpu_percent": 20.5,
             "memory": {"total": 1000, "used": 400},

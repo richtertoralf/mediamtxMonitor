@@ -1,5 +1,5 @@
 /**
- * MediaMTX Monitor - Kopfband nach dem UI-Standard von RICHTER.PROJECTS.
+ * MediaMTX Monitor - Kopfband des Dashboards.
  *
  * Links Anwendung und Version (renderMonitorTitle), Mitte Server, MediaMTX-
  * Version und Streamzahl, rechts Datenalter mit Uhrzeit der Erfassung.

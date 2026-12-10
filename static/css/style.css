@@ -1,5 +1,5 @@
-/* Farben, Schrift und Raster kommen aus ui-tokens.css (RICHTER.PROJECTS UI-Standard 1.0,
-   dunkel, compact). Die bisherigen Variablen bleiben als Abbildung erhalten. */
+/* Farben, Schrift und Raster kommen aus ui-tokens.css (dunkel, compact).
+   Die bisherigen Variablen bleiben als Abbildung erhalten. */
 :root {
   --bg-dark: var(--rp-bg);
   --bg-panel: var(--rp-panel);

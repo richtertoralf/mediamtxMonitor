@@ -207,13 +207,13 @@ const icePair = renderReader({
   details: {},
   protocol_metrics: {metadata: {
     local_candidate: "host/udp/127.0.0.1/8189",
-    remote_candidate: {type: "srflx", protocol: "tcp", address: "10.77.0.1", port: 54321},
+    remote_candidate: {type: "srflx", protocol: "tcp", address: "10.0.0.77", port: 54321},
   }},
 });
 assertMetric(
   icePair,
   "ICE",
-  "host · UDP · 127.0.0.1:8189 ↔ srflx · TCP · 10.77.0.1:54321",
+  "host · UDP · 127.0.0.1:8189 ↔ srflx · TCP · 10.0.0.77:54321",
 );
 assert.equal((icePair.match(/↔/g) || []).length, 1);
 
@@ -233,10 +233,10 @@ const iceRemoteOnly = renderReader({
   details: {},
   protocol_metrics: {metadata: {
     local_candidate: {},
-    remote_candidate: {type: "host", protocol: "udp", ip: "10.77.0.1", port: 54321},
+    remote_candidate: {type: "host", protocol: "udp", ip: "10.0.0.77", port: 54321},
   }},
 });
-assertMetric(iceRemoteOnly, "ICE Remote", "host · UDP · 10.77.0.1:54321");
+assertMetric(iceRemoteOnly, "ICE Remote", "host · UDP · 10.0.0.77:54321");
 assert.doesNotMatch(iceRemoteOnly, /↔/);
 
 const noIceCandidate = renderReader({
