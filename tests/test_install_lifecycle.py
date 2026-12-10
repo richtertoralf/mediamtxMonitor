@@ -129,6 +129,50 @@ class InstallLifecycleTests(unittest.TestCase):
         self.assertIn('if [ "$INSTALL_MODE" = fresh ]; then\n  install -m 0644 "$SCRIPT_DIR/systemd/mediamtx.service"', self.source)
         self.assertIn('if [ "$INSTALL_MODE" = fresh ]; then\n  systemctl enable --now mediamtx.service', self.source)
 
+    def _run_detection(self, version: str, present: bool) -> str:
+        """Run the installer's detection block with stubbed system state (#61)."""
+        lines = self.source.splitlines()
+        start = lines.index('if [ "$foreign_path" = true ]; then')
+        end = next(index for index in range(start + 1, len(lines)) if lines[index] == "fi")
+        block = "\n".join(lines[start:end + 1])
+        with tempfile.TemporaryDirectory() as temp:
+            binary = Path(temp) / "mediamtx"
+            binary.write_text("#!/bin/sh\n", encoding="utf-8")
+            binary.chmod(0o755)
+            config = Path(temp) / "mediamtx.yml"
+            config.write_text("", encoding="utf-8")
+            flag = "true" if present else "false"
+            prelude = "\n".join([
+                "set -euo pipefail",
+                "systemctl() { return 0; }",
+                f"MEDIAMTX_VERSION={version}",
+                f"MEDIAMTX_BIN={binary}",
+                f"MEDIAMTX_CONFIG={config}",
+                "foreign_path=false",
+                "path_mediamtx=''",
+                f"binary_present={flag}",
+                f"config_present={flag}",
+                f"unit_present={flag}",
+            ])
+            result = subprocess.run(["bash", "-c", f"{prelude}\n{block}\necho \"mode=$INSTALL_MODE\""],
+                                    check=True, capture_output=True, text=True)
+        return result.stdout
+
+    def test_fresh_messages_name_the_used_version_only_in_fresh_mode(self):
+        for stale in ("v1.21-Konfiguration", "Fresh-Pfad"):
+            self.assertFalse(stale in self.source, f"install.sh still prints {stale!r}")
+        for version in ("1.22.1", "1.23.0"):
+            output = self._run_detection(version, present=False)
+            self.assertIn("mode=fresh", output)
+            self.assertIn(f"MediaMTX v{version} wird installiert.", output)
+            self.assertIn(f"aus der mediamtx.yml von Release v{version} erzeugt", output)
+            self.assertIn("API, RTSP, WebRTC und die Vorschauregel", output)
+        output = self._run_detection("1.23.0", present=True)
+        self.assertIn("mode=reuse", output)
+        self.assertIn("MediaMTX wird unverändert weiterverwendet.", output)
+        self.assertNotIn("1.23.0", output)
+        self.assertNotIn("mediamtx.yml von Release", output)
+
     def test_partial_installation_aborts_before_mutation(self):
         self.assertIn('Unvollständige MediaMTX-Installation erkannt.', self.source)
         self.assertIn('Die Installation wurde nicht verändert.', self.source)
