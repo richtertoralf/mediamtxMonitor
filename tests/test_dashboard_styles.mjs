@@ -26,6 +26,13 @@ assert.doesNotMatch(rule(".stream-card:has(.stream-status-lost)"), /background/)
 assert.match(rule(".stream-badge-warn"), /var\(--status-warning\)/);
 assert.doesNotMatch(rule(".stream-badge-warn"), /status-critical/);
 assert.match(rule(".stream-badge-error"), /var\(--status-critical\)/);
+// Badges move to the next line as a whole and keep a closed frame (#83); when name,
+// badges and status do not fit side by side, the status moves to the next line.
+assert.match(rule(".stream-header"), /flex-wrap: wrap;[\s\S]*gap: var\(--rp-s1\) var\(--rp-s4\);/);
+// The status never runs past the card: alone on its line it wraps between words.
+assert.match(rule(".stream-status"), /flex: 0 1 auto;\n  min-width: 0;/);
+assert.doesNotMatch(rule(".stream-status"), /nowrap/);
+assert.match(rule(".stream-badge"), /display: inline-block;\n  max-width: calc\(100% - 0\.6em\);\n  margin-left: 0\.6em;/);
 
 // Values: monospace, base size, normal weight; they may wrap inside their cell.
 for (const selector of [".metric dd", ".systeminfo dd"]) {

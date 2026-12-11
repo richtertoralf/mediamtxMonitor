@@ -337,11 +337,14 @@ body {
 
 /* Datenalter: frisch neutral, Warnung und stale bernstein, unbekannt grau (Farbe über .topbar-conn) */
 
+/* Name mit Abzeichen links, Status rechts; reicht der Platz nicht, rückt der Status
+   in die nächste Zeile, statt Name und Abzeichen zu quetschen. */
 .stream-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
+  gap: var(--rp-s1) var(--rp-s4);
   padding: 10px 14px;
   border-bottom: 1px solid var(--border);
 }
@@ -361,7 +364,11 @@ body {
   font-size: var(--rp-size);
 }
 
+/* Abzeichen rücken als Ganzes in die nächste Zeile; nur wenn eines breiter ist als
+   die Karte, bricht sein Text innerhalb des geschlossenen Rahmens um. */
 .stream-badge {
+  display: inline-block;
+  max-width: calc(100% - 0.6em);
   margin-left: 0.6em;
   padding: 0 0.45em;
   border-radius: 4px;
@@ -406,13 +413,15 @@ body {
   font-weight: 500;
 }
 
+/* Status: eine Zeile, solange er in den Kartenkopf passt; ist er allein breiter
+   (schmale Karte mit „Ausblenden“), bricht er zwischen den Wörtern um. */
 .stream-status {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
   color: var(--text-main);
   font-size: var(--rp-size);
   font-weight: 700;
   letter-spacing: 0.03em;
-  white-space: nowrap;
 }
 
 .stream-status-idle {
@@ -1003,7 +1012,7 @@ body {
 @media (max-width: 430px) {
   .stream-header {
     align-items: flex-start;
-    gap: 8px;
+    gap: var(--rp-s1) var(--rp-s2);
     padding: 9px 10px;
   }
 
