@@ -258,7 +258,8 @@ body {
 }
 
 /* Systemübersicht: Schlüssel/Wert, der Wert direkt neben der schmalen Beschriftung.
-   Bis zu vier Spalten auf breiten, eine auf schmalen Bildschirmen. */
+   Je Spalte eine Gruppe (CPU, Speicher, Netzwerk, Sonstiges), bis zu vier Spalten
+   auf breiten, eine auf schmalen Bildschirmen. */
 .systeminfo {
   margin-bottom: var(--rp-gap);
   padding: var(--rp-s3) var(--rp-pad-x);
@@ -270,7 +271,14 @@ body {
 .kv-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(max(260px, calc((100% - 3 * var(--rp-s5)) / 4)), 1fr));
-  gap: var(--rp-s1) var(--rp-s5);
+  gap: var(--rp-s3) var(--rp-s5);
+}
+
+.kv-group {
+  display: grid;
+  align-content: start;
+  gap: var(--rp-s1);
+  min-width: 0;
   margin: 0;
 }
 
