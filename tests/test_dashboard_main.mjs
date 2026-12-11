@@ -183,14 +183,14 @@ assert.equal(fault.textContent, "");
 assert.equal(tallyBar.hidden, false);
 assert.deepEqual(tallyTexts(), ["Keine Weiterleitung sendet"]);
 assert.equal(cards().length, 2);
-assert.match(headerOf("cam/b"), new RegExp(`stream-status-lost[\\s\\S]*KEIN STREAM seit ${clock(lostAt)} · 0 OUT`));
+assert.match(headerOf("cam/b"), new RegExp(`stream-status-lost[\\s\\S]*KEIN STREAM seit ${clock(lostAt)}\u00a0· 0\u00a0OUT`));
 assert.equal(cardOf("cam/b").querySelector(".preview-frame").getAttribute("src"), null);
 
 // Weitere Stände ohne cam/b behalten den ersten Zeitpunkt; ein inaktiver Pfad
 // liefert seine aktuellen Daten.
 await poll(ok(snapshot([running("cam/a"), {name: "cam/b", available: false, online: false,
   readers: [], forwardDestinations: [{id: "f2", type: "rtmp", state: "idle"}]}], lostAt + 5)));
-assert.match(headerOf("cam/b"), new RegExp(`KEIN STREAM seit ${clock(lostAt)} · 1 OUT`));
+assert.match(headerOf("cam/b"), new RegExp(`KEIN STREAM seit ${clock(lostAt)}\u00a0· 1\u00a0OUT`));
 
 // Rückkehr: dieselbe Karte, wieder AKTIV, angehakte Vorschau startet neu.
 const cardB = cardOf("cam/b");
@@ -216,7 +216,7 @@ assert.match(headerOf("cam/a"), /<\/span>AKTIV/);
 await poll(ok(snapshot([running("cam/a"), running("cam/b")], now() - 60)));
 assert.equal(stale(), true);
 assert.equal(conn.className, "topbar-conn data-age-stale");
-assert.match(connText(), /^Keine aktuellen Daten · seit 6\d\.\d s$/);
+assert.match(connText(), /^Keine aktuellen Daten · seit 6\d\.\d s$/);
 assert.equal(fault.hidden, false);
 assert.equal(fault.className, "fault-block fault-warning");
 assert.match(fault.textContent, /^Keine aktuellen Daten seit \d{2}:\d{2}:\d{2}\. Erfassungsdienst prüfen/);

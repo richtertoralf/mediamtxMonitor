@@ -37,7 +37,7 @@ export function renderMetrics(metrics) {
         ${item.kind === "full-row" ? `
           <div class="metric-full-row">${item.content}</div>
         ` : `
-        <div class="metric${item.assessment ? " metric-with-assessment" : ""}">
+        <div class="metric${item.assessment ? " metric-with-assessment" : ""}${item.wide ? " metric-wide" : ""}">
           <dt>
             <span class="metric-label">${escapeHtml(item.label)}</span>
             ${item.unit == null ? "" : `<span class="metric-unit">${escapeHtml(item.unit)}</span>`}
@@ -62,7 +62,7 @@ export function renderConnectionHeading(type, details, connection = null) {
   return `
     <div class="connection-heading">
       <span>${escapeHtml(shownProtocol)}</span>
-      <span class="remote-address">· ${escapeHtml(remote)}</span>
+      <span class="remote-address">·\u00a0${escapeHtml(remote)}</span>
     </div>
   `;
 }

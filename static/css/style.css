@@ -519,8 +519,11 @@ body {
   letter-spacing: 0.05em;
 }
 
+/* Passt die Adresse nicht neben das Protokoll, rückt sie geschlossen in die
+   nächste Zeile; die Protokollbezeichnung bricht nie in sich um. */
 .connection-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   min-width: 0;
   margin-bottom: 7px;
@@ -561,6 +564,10 @@ body {
 
 .metric-with-assessment {
   flex-wrap: wrap;
+}
+
+.metric-wide {
+  grid-column: 1 / -1;
 }
 
 .metric-full-row {

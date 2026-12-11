@@ -34,6 +34,11 @@ assert.match(rule(".stream-status"), /flex: 0 1 auto;\n  min-width: 0;/);
 assert.doesNotMatch(rule(".stream-status"), /nowrap/);
 assert.match(rule(".stream-badge"), /display: inline-block;\n  max-width: calc\(100% - 0\.6em\);\n  margin-left: 0\.6em;/);
 
+// Connection heading (#89): the address moves below the protocol as a whole, the
+// protocol name never breaks inside; the ICE pair spans the metric grid.
+assert.match(rule(".connection-heading"), /display: flex;\n  flex-wrap: wrap;/);
+assert.match(rule(".metric-wide"), /grid-column: 1 \/ -1;/);
+
 // Values: monospace, base size, normal weight; they may wrap inside their cell.
 for (const selector of [".metric dd", ".systeminfo dd"]) {
   assert.match(rule(selector), /font-family: var\(--rp-mono\)/);

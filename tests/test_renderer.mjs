@@ -185,7 +185,7 @@ const noReaderCard = renderStreamCard({
   media: {video: [{displayCodec: "H.264", width: 1920, height: 1080}]},
   readers: [],
 });
-assert.match(noReaderCard.innerHTML, /AKTIV · 0 OUT/);
+assert.match(noReaderCard.innerHTML, /AKTIV\u00a0· 0\u00a0OUT/);
 assert.match(noReaderCard.innerHTML, /Keine OUT-Verbindung/);
 assert.match(noReaderCard.innerHTML, /stream-left/);
 assert.match(noReaderCard.innerHTML, /stream-center/);
@@ -287,7 +287,7 @@ assert.equal(lifecycleIframe.srcWrites, 3);
   updateStreamCard(card, gone, previewBase, {lostSince: lostAt});
   const header = card.panels.get(".stream-header").innerHTML;
   assert.match(header, new RegExp(`<div class="stream-status stream-status-lost">\\s*`
-    + `<span class="live-dot"></span>KEIN STREAM seit ${clock} · 0 OUT`
+    + `<span class="live-dot"></span>KEIN STREAM seit ${clock}\u00a0· 0\u00a0OUT`
     + `<button type="button" class="stream-dismiss"[^>]*>Ausblenden</button>`));
   assert.doesNotMatch(header, /INAKTIV|AKTIV seit/);
   assert.equal(card.iframe.getAttribute("src"), null);
@@ -342,7 +342,7 @@ const activeHeader = renderStreamCard(
   {name: "aktiv", available: true, online: true, readers: [], forwardDestinations: []},
   previewBase,
 ).innerHTML;
-assert.match(activeHeader, /<span class="live-dot"><\/span>AKTIV · 0 OUT/);
+assert.match(activeHeader, /<span class="live-dot"><\/span>AKTIV\u00a0· 0\u00a0OUT/);
 assert.doesNotMatch(activeHeader, /LIVE/);
 assert.doesNotMatch(activeHeader, /stream-status-idle/);
 
@@ -351,7 +351,7 @@ const idleHeader = renderStreamCard(
   previewBase,
 ).innerHTML;
 assert.match(idleHeader, /stream-status-idle/);
-assert.match(idleHeader, /<span class="live-dot"><\/span>INAKTIV · 0 OUT/);
+assert.match(idleHeader, /<span class="live-dot"><\/span>INAKTIV\u00a0· 0\u00a0OUT/);
 assert.doesNotMatch(idleHeader, /<\/span>AKTIV ·/);
 assert.match(rendererStyles, /\.stream-status-idle \.live-dot\s*\{[^}]*background:\s*var\(--text-muted\);/s);
 
@@ -368,9 +368,9 @@ const forwardOnly = renderStreamCard({
 }, previewBase);
 assert.match(forwardOnly.innerHTML, /<h3>Forward 1<\/h3>/);
 assert.match(forwardOnly.innerHTML, /<span>RTMP<\/span>/);
-assert.match(forwardOnly.innerHTML, /class="forward-state">· forwarding</);
+assert.match(forwardOnly.innerHTML, /class="forward-state">·\u00a0forwarding</);
 assert.doesNotMatch(forwardOnly.innerHTML, /Keine OUT-Verbindung/);
-assert.match(forwardOnly.innerHTML, /AKTIV · 1 OUT/);
+assert.match(forwardOnly.innerHTML, /AKTIV\u00a0· 1\u00a0OUT/);
 // Eine Weiterleitung ohne gemeldete Datenrate ist kein Nachweis: kein LIVE-Tally.
 assert.doesNotMatch(forwardOnly.innerHTML, /class="tally"/);
 
@@ -387,8 +387,8 @@ const readersAndForwards = renderStreamCard({
 }, previewBase);
 assert.equal((readersAndForwards.innerHTML.match(/<h3>Reader 1<\/h3>/g) || []).length, 1);
 assert.equal((readersAndForwards.innerHTML.match(/<h3>Forward [12]<\/h3>/g) || []).length, 2);
-assert.match(readersAndForwards.innerHTML, /class="forward-state">· error</);
-assert.match(readersAndForwards.innerHTML, /AKTIV · 3 OUT/);
+assert.match(readersAndForwards.innerHTML, /class="forward-state">·\u00a0error</);
+assert.match(readersAndForwards.innerHTML, /AKTIV\u00a0· 3\u00a0OUT/);
 assert.ok(
   readersAndForwards.innerHTML.indexOf("Reader 1")
     < readersAndForwards.innerHTML.indexOf("Forward 1"),
@@ -405,7 +405,7 @@ const readersOnly = renderStreamCard({
 assert.match(readersOnly.innerHTML, /<h3>Reader 1<\/h3>/);
 assert.doesNotMatch(readersOnly.innerHTML, /Forward/);
 assert.doesNotMatch(readersOnly.innerHTML, /Keine OUT-Verbindung/);
-assert.match(readersOnly.innerHTML, /AKTIV · 1 OUT/);
+assert.match(readersOnly.innerHTML, /AKTIV\u00a0· 1\u00a0OUT/);
 assert.match(
   renderStreamCard({name: "leer", available: true, online: true, readers: []}, previewBase).innerHTML,
   /Keine OUT-Verbindung/,
@@ -439,7 +439,7 @@ assert.doesNotMatch(forwardInjection, /<[^>]*\son(?:error|load)\s*=/i);
 // Fehlende Felder erfinden keine Zustaende.
 const sparseForward = renderForwardDestination({id: "fw-3"});
 assert.match(sparseForward, /<span>—<\/span>/);
-assert.match(sparseForward, /class="forward-state">· —</);
+assert.match(sparseForward, /class="forward-state">·\u00a0—</);
 
 const multiReaderCard = renderStreamCard({
   name: "multi",
@@ -453,13 +453,13 @@ const multiReaderCard = renderStreamCard({
     {type: "srtConn", bitrate_mbps: 1, details: {}},
   ],
 });
-assert.match(multiReaderCard.innerHTML, /AKTIV · 3 OUT/);
+assert.match(multiReaderCard.innerHTML, /AKTIV\u00a0· 3\u00a0OUT/);
 assert.equal((multiReaderCard.innerHTML.match(/<h3>Reader [123]<\/h3>/g) || []).length, 3);
 assert.ok(
   multiReaderCard.innerHTML.indexOf("SRT") < multiReaderCard.innerHTML.indexOf("RTMP")
   && multiReaderCard.innerHTML.indexOf("RTMP") < multiReaderCard.innerHTML.indexOf("HLS"),
 );
-assert.equal((multiReaderCard.innerHTML.match(/AAC · 48 kHz · Stereo/g) || []).length, 1);
+assert.equal((multiReaderCard.innerHTML.match(/AAC · 48\u00a0kHz · Stereo/g) || []).length, 1);
 
 const originalDateNow = Date.now;
 Date.now = () => Date.parse("2026-08-16T20:08:23Z");
@@ -498,7 +498,7 @@ assert.equal((twoHlsReadersCard.innerHTML.match(/metric-label">Mux Discard/g) ||
 assert.equal((twoHlsReadersCard.innerHTML.match(/metric-label">Last Request/g) || []).length, 1);
 assert.equal((twoHlsReadersCard.innerHTML.match(/metric-label">TX Ø10s/g) || []).length, 2);
 assert.equal((twoHlsReadersCard.innerHTML.match(/<h3>Reader [12]<\/h3>/g) || []).length, 2);
-assert.match(twoHlsReadersCard.innerHTML, /<dd title="2026-08-16T20:08:22Z">vor 1 s<\/dd>/);
+assert.match(twoHlsReadersCard.innerHTML, /<dd title="2026-08-16T20:08:22Z">vor 1\u00a0s<\/dd>/);
 assert.match(twoHlsReadersCard.innerHTML, /192\.0\.2\.50:5000/);
 assert.match(twoHlsReadersCard.innerHTML, /192\.0\.2\.51:5001/);
 
@@ -553,7 +553,7 @@ const rtmpForward = renderForwardDestination({
 });
 assert.match(rtmpForward, /TX/);
 assert.match(rtmpForward, /2\.00/);
-assert.match(rtmpForward, /1\.0 MB|1 MB|1\.00 MB/);
+assert.match(rtmpForward, /1\.00\u00a0MB/);
 
 // Statische Quellen zeigen Pull-Zustand und gefilterten Fehler im IN-Block.
 const staticSource = renderStreamLeft({
@@ -585,19 +585,19 @@ assert.doesNotMatch(staticSource, /<img\b/);
       details: {userAgent: "Mozilla/5.0", expiresAt, remoteAddr: "192.0.2.1:1"}}],
     forwardDestinations: [],
   }, "http://127.0.0.1:8889").innerHTML;
-  assert.match(card, /AKTIV seit 5 min · 1 OUT/);
+  assert.match(card, /AKTIV seit 5\u00a0min\u00a0· 1\u00a0OUT/);
   assert.match(card, /title="verfügbar seit [^"]+ · online seit [^"]+"/);
   assert.match(card, /class="stream-rule"[^>]*>Regel ~\^cam\/\.\*\$</);
   assert.match(card, /Agent: &lt;b&gt;OBS&lt;\/b&gt; 30/);
   assert.match(card, /Agent: Mozilla\/5\.0/);
-  assert.match(card, /Session endet: in 12 min/);
+  assert.match(card, /Session endet: in 12\u00a0min/);
   assert.doesNotMatch(card, /<b>OBS/);
 
   const sameRule = renderStreamCard({
     name: "cam/2", available: false, confName: "cam/2", readers: [], forwardDestinations: [],
   }, "http://127.0.0.1:8889").innerHTML;
   assert.doesNotMatch(sameRule, /stream-rule/);
-  assert.match(sameRule, /INAKTIV · 0 OUT/);
+  assert.match(sameRule, /INAKTIV\u00a0· 0\u00a0OUT/);
 }
 
 // Hervorhebung vorhandener Störungszähler im Stream-Kopf.
@@ -661,7 +661,7 @@ assert.doesNotMatch(staticSource, /<img\b/);
     assert.equal(isForwardSending(forward(transmission)), false);
     const html = card(transmission);
     assert.doesNotMatch(html, /tally|LIVE/);
-    assert.match(html, /class="forward-state">· forwarding</);
+    assert.match(html, /class="forward-state">·\u00a0forwarding</);
     assert.match(html, /3\.2/);
   }
 }
