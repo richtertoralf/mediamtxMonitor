@@ -51,6 +51,13 @@ for (const [selector, colour] of [[".fault-error", "status-critical"], [".fault-
 }
 assert.match(rule(".fault-block"), /border: var\(--rp-line-w\) solid currentColor/);
 
+// Connection fault in the top bar (#76): the full sentence on wide screens, only the
+// state word where the top bar wraps (760 px); the fault block keeps the sentence.
+assert.match(rule(".data-age-short"), /display: none;/);
+const narrow = css.slice(css.indexOf("@media (max-width: 760px)"), css.indexOf("@media (max-width: 430px)"));
+assert.match(narrow, /\.data-age-long \{\n    display: none;\n  \}/);
+assert.match(narrow, /\.data-age-short \{\n    display: inline;\n  \}/);
+
 // System overview (#68): key/value pairs, the value right beside a narrow label;
 // at most four columns, the per-core row across the full width.
 assert.match(rule(".kv-grid"), /repeat\(auto-fill, minmax\(max\(260px, calc\(\(100% - 3 \* var\(--rp-s5\)\) \/ 4\)\), 1fr\)\)/);

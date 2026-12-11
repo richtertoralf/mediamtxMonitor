@@ -131,6 +131,9 @@ Das Kopfband des Dashboards zeigt, wo eine Störung liegt:
 | `Verbindung zum Monitor unterbrochen seit …`, rot | Browser erreicht den Monitor nicht: Netz zum Monitor oder `mediamtx-api` prüfen |
 | `Monitor-API antwortet mit HTTP … seit …`, rot | Monitor erreichbar, liefert aber keine Daten, etwa bei einem Redis-Ausfall |
 
+Auf schmalen Bildschirmen steht in den beiden roten Fällen nur `Unterbrochen`
+beziehungsweise `API-Fehler · HTTP …`; den ganzen Satz nennt der Störungsblock.
+
 In den drei gestörten Fällen sind die Streamkarten gedämpft und zeigen kein
 LIVE, die Leiste „Was sendet“ zeigt „Kein aktueller Nachweis“; die Uhrzeit
 bleibt die Erfassungszeit des angezeigten Stands. Ein Störungsblock unter dem

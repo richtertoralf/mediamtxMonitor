@@ -214,6 +214,12 @@ body {
 .streams-stale .stream-card { opacity: 0.55; }
 .streams-stale .tally { display: none; }
 
+/* Verbindungsstörung: auf breiten Bildschirmen der ganze Satz, auf schmalen nur das
+   Zustandswort; den ganzen Satz nennt dort der Störungsblock */
+.data-age-short {
+  display: none;
+}
+
 .topbar-clock {
   color: var(--text-main);
   font-family: var(--rp-mono);
@@ -954,6 +960,14 @@ body {
   .topbar-conn,
   .topbar-conn .data-age {
     white-space: normal;
+  }
+
+  .data-age-long {
+    display: none;
+  }
+
+  .data-age-short {
+    display: inline;
   }
 
   .stream-flow {

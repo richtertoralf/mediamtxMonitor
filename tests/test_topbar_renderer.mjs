@@ -96,15 +96,31 @@ assert.deepEqual(connTexts(), ["Datenalter unbekannt", "–"]);
 // Browser erreicht die Monitor-API nicht: eigener Zustand statt Datenalter;
 // die Uhrzeit bleibt die des zuletzt empfangenen Stands.
 const clockOf = seconds => new Date(seconds * 1000).toLocaleTimeString("de-DE", {hour12: false});
+// Auf schmalen Bildschirmen nur das Zustandswort (#76): Lang- und Kurzform stehen als
+// eigene Elemente, CSS zeigt je nach Breite eine davon; der ganze Satz bleibt Tooltip.
 const failedSince = now / 1000 - 30;
+const connForms = () => conn.children[0].children.map(child =>
+  [child.className, child.textContent, child.attributes.title]);
 renderTopBarConnection(now / 1000 - 42, now, {since: failedSince, status: null});
 assert.equal(conn.className, "topbar-conn connection-lost");
-assert.deepEqual(connTexts(), [`Verbindung zum Monitor unterbrochen seit ${clockOf(failedSince)}`, clockOf(now / 1000 - 42)]);
+const lostSentence = `Verbindung zum Monitor unterbrochen seit ${clockOf(failedSince)}`;
+assert.deepEqual(connForms(), [
+  ["data-age-long", lostSentence, undefined],
+  ["data-age-short", "Unterbrochen", lostSentence],
+]);
+assert.equal(connTexts()[1], clockOf(now / 1000 - 42));
 assert.equal(conn.children[0].attributes["aria-live"], "polite");
 renderTopBarConnection(now / 1000 - 42, now, {since: failedSince, status: 502});
-assert.equal(connTexts()[0], `Monitor-API antwortet mit HTTP 502 seit ${clockOf(failedSince)}`);
+const httpSentence = `Monitor-API antwortet mit HTTP 502 seit ${clockOf(failedSince)}`;
+assert.deepEqual(connForms(), [
+  ["data-age-long", httpSentence, undefined],
+  ["data-age-short", "API-Fehler · HTTP 502", httpSentence],
+]);
 renderTopBarConnection(null, now, {since: failedSince, status: null});
 assert.equal(connTexts()[1], "–");
+// Ohne Störung gibt es nur eine Form.
+renderTopBarConnection(now / 1000 - 1.2, now);
+assert.equal(conn.children[0].children.length, 0);
 
 // Störungsblock (#66): Grund, seit wann, angezeigter Stand, Handlung; ohne Störung keiner.
 assert.equal(faultMessage(now / 1000 - 1.2, now), null);
