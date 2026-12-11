@@ -413,13 +413,15 @@ body {
   font-weight: 500;
 }
 
+/* Status: eine Zeile, solange er in den Kartenkopf passt; ist er allein breiter
+   (schmale Karte mit „Ausblenden“), bricht er zwischen den Wörtern um. */
 .stream-status {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
   color: var(--text-main);
   font-size: var(--rp-size);
   font-weight: 700;
   letter-spacing: 0.03em;
-  white-space: nowrap;
 }
 
 .stream-status-idle {
