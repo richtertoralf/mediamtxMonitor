@@ -39,6 +39,7 @@ assert.match(rule(".stream-badge"), /display: inline-block;\n  max-width: calc\(
 assert.match(rule(".connection-heading"), /display: flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  column-gap: 0\.3em;/);
 for (const selector of [".remote-address", ".forward-state"]) assert.doesNotMatch(rule(selector), /margin-left/);
 assert.match(rule(".metric-wide"), /grid-column: 1 \/ -1;/);
+assert.match(rule(".metric-part"), /display: inline-block;\n  max-width: 100%;/);
 
 // Values: monospace, base size, normal weight; they may wrap inside their cell.
 for (const selector of [".metric dd", ".systeminfo dd"]) {

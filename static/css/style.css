@@ -570,6 +570,13 @@ body {
   grid-column: 1 / -1;
 }
 
+/* Teilwert als Einheit, z. B. ein ICE-Kandidat: umbrochen wird zuerst zwischen
+   den Teilen, in einem Teil nur, wenn er allein nicht in die Zeile passt. */
+.metric-part {
+  display: inline-block;
+  max-width: 100%;
+}
+
 .metric-full-row {
   grid-column: 1 / -1;
   min-width: 0;

@@ -19,6 +19,10 @@ function protocolLabel(type) {
   }[type] || type || "—";
 }
 
+/**
+ * One metric cell. A value given as a list renders each part as a unit: a line
+ * breaks between parts first and inside a part only when it alone is too wide.
+ */
 export function metric(label, value, unit = null, assessment = null,
   valueClass = null, title = null) {
   return value == null ? null : {label, value, unit, assessment, valueClass, title};
@@ -44,7 +48,9 @@ export function renderMetrics(metrics) {
           </dt>
           <dd${item.valueClass ? ` class="${escapeHtml(item.valueClass)}"` : ""}${
             item.title ? ` title="${escapeHtml(item.title)}"` : ""
-          }>${escapeHtml(item.value)}</dd>
+          }>${Array.isArray(item.value)
+            ? item.value.map(part => `<span class="metric-part">${escapeHtml(part)}</span>`).join(" ")
+            : escapeHtml(item.value)}</dd>
           ${item.assessment || ""}
         </div>
         `}

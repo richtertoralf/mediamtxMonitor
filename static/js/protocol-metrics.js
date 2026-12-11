@@ -65,7 +65,7 @@ function formatIceCandidate(candidate) {
 function iceMetric(metadata) {
   const local = formatIceCandidate(metadata.local_candidate);
   const remote = formatIceCandidate(metadata.remote_candidate);
-  const item = local && remote ? metric("ICE", `${local}\u00a0↔ ${remote}`)
+  const item = local && remote ? metric("ICE", [`${local}\u00a0↔`, remote])
     : local ? metric("ICE Local", local)
       : remote ? metric("ICE Remote", remote) : null;
   return item && {...item, wide: true};

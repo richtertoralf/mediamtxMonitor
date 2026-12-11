@@ -213,12 +213,21 @@ const icePair = renderReader({
     remote_candidate: {type: "srflx", protocol: "tcp", address: "10.0.0.77", port: 54321},
   }},
 });
-assertMetric(
-  icePair,
-  "ICE",
-  "host\u00a0· UDP\u00a0· 127.0.0.1:8189\u00a0↔ srflx\u00a0· TCP\u00a0· 10.0.0.77:54321",
-);
+// Each candidate is a unit: the line breaks after "↔" first (#89).
+assert.match(icePair, new RegExp('<span class="metric-label">ICE</span>\\s*</dt>\\s*<dd>'
+  + '<span class="metric-part">host\u00a0· UDP\u00a0· 127\\.0\\.0\\.1:8189\u00a0↔</span> '
+  + '<span class="metric-part">srflx\u00a0· TCP\u00a0· 10\\.0\\.0\\.77:54321</span></dd>'));
 assert.equal((icePair.match(/↔/g) || []).length, 1);
+const iceEscaped = renderReader({
+  type: "webRTCSession",
+  details: {},
+  protocol_metrics: {metadata: {
+    local_candidate: "host/udp/<i>/1",
+    remote_candidate: {type: "host", protocol: "udp", address: "a&b", port: 2},
+  }},
+});
+assert.match(iceEscaped, /&lt;i&gt;:1\u00a0↔<\/span> <span class="metric-part">host\u00a0· UDP\u00a0· a&amp;b:2</);
+assert.doesNotMatch(iceEscaped, /<i>/);
 // Addresses with port do not fit a half cell: the ICE row spans the grid,
 // no other metric does (#89).
 assert.match(icePair, /<div class="metric metric-wide">\s*<dt>\s*<span class="metric-label">ICE</);
@@ -234,7 +243,7 @@ const iceLocalOnly = renderReader({
 });
 assertMetric(iceLocalOnly, "ICE Local", "relay\u00a0· UDP\u00a0· 127.0.0.1:8189");
 assert.match(iceLocalOnly, /<div class="metric metric-wide">\s*<dt>\s*<span class="metric-label">ICE Local</);
-assert.doesNotMatch(iceLocalOnly, /↔/);
+assert.doesNotMatch(iceLocalOnly, /↔|metric-part/);
 
 const iceRemoteOnly = renderReader({
   type: "webRTCSession",
