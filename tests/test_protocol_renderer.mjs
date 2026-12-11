@@ -93,7 +93,7 @@ const rtmpReader = renderReader({
 }, 0);
 assertMetric(rtmpReader, "TX", "2.50", "Mbit/s");
 assertMetric(rtmpReader, "Frame Discard", windowPair("18", "21"));
-assertMetric(rtmpReader, "Connection", "changed 18 s ago");
+assertMetric(rtmpReader, "Connection", "changed 18\u00a0s ago");
 assert.match(rtmpReader, /aria-label="TX-Verlauf der letzten 60 Sekunden"/);
 assert.match(rtmpReader, /class="trend-line trend-rate"/);
 assert.equal((rtmpReader.match(/class="trend-end-marker trend-rate"/g) || []).length, 1);
@@ -141,7 +141,7 @@ const hlsReader = renderReader({
   },
 }, 0);
 assertMetric(hlsReader, "TX aktuell", "—", "Mbit/s");
-assertMetric(hlsReader, "Total", "0 B");
+assertMetric(hlsReader, "Total", "0\u00a0B");
 assert.match(hlsReader, /Agent: Field Player\/1\.0/);
 assert.match(hlsReader, /CDN: nein/);
 assert.doesNotMatch(hlsReader, /RTT|Ping|Loss|Jitter/);
@@ -157,8 +157,8 @@ const averagedHlsReader = renderReader({
 assertMetric(averagedHlsReader, "TX Ø10s", "4.12", "Mbit/s");
 assert.match(averagedHlsReader, /title="Aktuell: 4\.69 Mbit\/s"/);
 assert.doesNotMatch(averagedHlsReader, /Mux Discard|Last Request/);
-assert.equal(formatRelativeTime("2026-08-16T20:08:22Z", Date.parse("2026-08-16T20:08:23Z")), "vor 1 s");
-assert.equal(formatRelativeTime("2026-08-16T20:07:00Z", Date.parse("2026-08-16T20:08:23Z")), "vor 1 min");
+assert.equal(formatRelativeTime("2026-08-16T20:08:22Z", Date.parse("2026-08-16T20:08:23Z")), "vor 1\u00a0s");
+assert.equal(formatRelativeTime("2026-08-16T20:07:00Z", Date.parse("2026-08-16T20:08:23Z")), "vor 1\u00a0min");
 
 const webRtcPublisher = renderStreamLeft({
   name: "whip",
@@ -187,7 +187,9 @@ assertMetric(webRtcPublisher, "Jitter", "2.25", "ms");
 assertMetric(webRtcPublisher, "RTP Loss", windowPair("1", "3"), "pkt");
 assertMetric(webRtcPublisher, "Peer", "established");
 assertMetric(webRtcPublisher, "Path Frame Error", windowPair("2", "4"));
-assert.match(webRtcPublisher, /host · UDP · 10\.0\.0\.1:5000/);
+assert.match(webRtcPublisher, /host\u00a0· UDP\u00a0· 10\.0\.0\.1:5000/);
+// The separator stays with the address; the heading wraps between protocol and address (#89).
+assert.match(webRtcPublisher, /<span>WebRTC<\/span>\s*<span class="remote-address">·\u00a0192\.0\.2\.30:5000<\/span>/);
 assert.match(webRtcPublisher, /aria-label="Jitter-Verlauf der letzten 60 Sekunden"/);
 assert.doesNotMatch(webRtcPublisher, /metric-label">RTT|SRT Impact/);
 
@@ -211,12 +213,25 @@ const icePair = renderReader({
     remote_candidate: {type: "srflx", protocol: "tcp", address: "10.0.0.77", port: 54321},
   }},
 });
-assertMetric(
-  icePair,
-  "ICE",
-  "host · UDP · 127.0.0.1:8189 ↔ srflx · TCP · 10.0.0.77:54321",
-);
+// Each candidate is a unit: the line breaks after "↔" first (#89).
+assert.match(icePair, new RegExp('<span class="metric-label">ICE</span>\\s*</dt>\\s*<dd>'
+  + '<span class="metric-part">host\u00a0· UDP\u00a0· 127\\.0\\.0\\.1:8189\u00a0↔</span> '
+  + '<span class="metric-part">srflx\u00a0· TCP\u00a0· 10\\.0\\.0\\.77:54321</span></dd>'));
 assert.equal((icePair.match(/↔/g) || []).length, 1);
+const iceEscaped = renderReader({
+  type: "webRTCSession",
+  details: {},
+  protocol_metrics: {metadata: {
+    local_candidate: "host/udp/<i>/1",
+    remote_candidate: {type: "host", protocol: "udp", address: "a&b", port: 2},
+  }},
+});
+assert.match(iceEscaped, /&lt;i&gt;:1\u00a0↔<\/span> <span class="metric-part">host\u00a0· UDP\u00a0· a&amp;b:2</);
+assert.doesNotMatch(iceEscaped, /<i>/);
+// Addresses with port do not fit a half cell: the ICE row spans the grid,
+// no other metric does (#89).
+assert.match(icePair, /<div class="metric metric-wide">\s*<dt>\s*<span class="metric-label">ICE</);
+assert.equal((icePair.match(/metric-wide/g) || []).length, 1);
 
 const iceLocalOnly = renderReader({
   type: "webRTCSession",
@@ -226,8 +241,9 @@ const iceLocalOnly = renderReader({
     remote_candidate: "",
   }},
 });
-assertMetric(iceLocalOnly, "ICE Local", "relay · UDP · 127.0.0.1:8189");
-assert.doesNotMatch(iceLocalOnly, /↔/);
+assertMetric(iceLocalOnly, "ICE Local", "relay\u00a0· UDP\u00a0· 127.0.0.1:8189");
+assert.match(iceLocalOnly, /<div class="metric metric-wide">\s*<dt>\s*<span class="metric-label">ICE Local</);
+assert.doesNotMatch(iceLocalOnly, /↔|metric-part/);
 
 const iceRemoteOnly = renderReader({
   type: "webRTCSession",
@@ -237,7 +253,7 @@ const iceRemoteOnly = renderReader({
     remote_candidate: {type: "host", protocol: "udp", ip: "10.0.0.77", port: 54321},
   }},
 });
-assertMetric(iceRemoteOnly, "ICE Remote", "host · UDP · 10.0.0.77:54321");
+assertMetric(iceRemoteOnly, "ICE Remote", "host\u00a0· UDP\u00a0· 10.0.0.77:54321");
 assert.doesNotMatch(iceRemoteOnly, /↔/);
 
 const noIceCandidate = renderReader({
@@ -245,7 +261,7 @@ const noIceCandidate = renderReader({
   details: {},
   protocol_metrics: {metadata: {}},
 });
-assert.doesNotMatch(noIceCandidate, /metric-label">ICE|↔/);
+assert.doesNotMatch(noIceCandidate, /metric-label">ICE|↔|metric-wide/);
 
 const moqReader = renderReader({
   type: "moqSession",

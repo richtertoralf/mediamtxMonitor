@@ -120,3 +120,19 @@ assert.equal(plain["CPU-Druck (PSI)"], "nicht verfügbar");
 assert.equal(plain["Vorschau-Transcoder"], "–");
 assert.equal(plain["Je Kern"], "–");
 assert.equal(container.children[0].children.length, 1);
+
+// A line never separates a number from its unit; value lists wrap only after "/" (#89).
+renderSystemInfo({
+  cpu_percent: 70.9,
+  cpu: {logical_cores: 16, steal_percent: 0.1, iowait_percent: 2.5},
+  loadavg: [2.37, 1.77, 1.51],
+  memory: {used: 3 * 1024 ** 3, total: 16 * 1024 ** 3},
+  temperature_celsius: 48,
+});
+const rawValues = Object.fromEntries(groupsOf(container.children[0].children[0])
+  .flatMap(group => group.children.map(item => [item.children[0].textContent, item.children[1].textContent])));
+assert.equal(rawValues["CPU-Auslastung"], "70.9\u202f% von 16\u202fvCPU");
+assert.equal(rawValues["Steal / I/O-Wait"], "0.1\u202f%\u00a0/ 2.5\u202f%");
+assert.equal(rawValues["Load Average"], "2.37\u00a0/ 1.77\u00a0/ 1.51");
+assert.equal(rawValues["RAM (genutzt)"], "3.0\u202fGB\u00a0/ 16.0\u202fGB");
+assert.equal(rawValues["Temperatur"], "48\u202f°C");

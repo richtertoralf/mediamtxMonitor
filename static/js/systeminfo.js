@@ -49,27 +49,27 @@ export function renderSystemInfo(systeminfo = {}, previewPathCount = null) {
   const groups = [
     ["CPU", [
       ["CPU-Auslastung", formatPercent(info.cpu_percent)
-        + (cpu.logical_cores ? ` von ${cpu.logical_cores} vCPU` : "")],
+        + (cpu.logical_cores ? ` von ${cpu.logical_cores}\u202fvCPU` : "")],
       // Line break only after "·"; formatPercent already keeps "%" with its number.
       ["CPU-Druck (PSI)", pressure
         ? `10s\u00a0${formatPercent(pressure.some_avg10)}\u00a0· 60s\u00a0${formatPercent(pressure.some_avg60)}`
         : "nicht verfügbar"],
       ["Steal / I/O-Wait", cpu.steal_percent == null
         ? "–"
-        : `${formatPercent(cpu.steal_percent)} / ${formatPercent(cpu.iowait_percent)}`],
-      ["Load Average", info.loadavg?.map(n => n.toFixed(2)).join(" / ") ?? "–"],
+        : `${formatPercent(cpu.steal_percent)}\u00a0/ ${formatPercent(cpu.iowait_percent)}`],
+      ["Load Average", info.loadavg?.map(n => n.toFixed(2)).join("\u00a0/ ") ?? "–"],
     ]],
     ["Speicher", [
-      ["RAM (genutzt)", formatBytes(info.memory?.used) + " / " + formatBytes(info.memory?.total)],
-      ["Swap", formatBytes(info.swap?.used) + " / " + formatBytes(info.swap?.total)],
-      ["Festplatte", formatBytes(info.disk?.used) + " / " + formatBytes(info.disk?.total)],
+      ["RAM (genutzt)", formatBytes(info.memory?.used) + "\u00a0/ " + formatBytes(info.memory?.total)],
+      ["Swap", formatBytes(info.swap?.used) + "\u00a0/ " + formatBytes(info.swap?.total)],
+      ["Festplatte", formatBytes(info.disk?.used) + "\u00a0/ " + formatBytes(info.disk?.total)],
     ]],
     ["Netzwerk", [
       ["Netzwerk RX", formatMbit(info.net_mbit_rx)],
       ["Netzwerk TX", formatMbit(info.net_mbit_tx)],
     ]],
     ["Sonstiges", [
-      ["Temperatur", (info.temperature_celsius ?? "–") + " °C"],
+      ["Temperatur", (info.temperature_celsius ?? "–") + "\u202f°C"],
       ["Vorschau-Transcoder", typeof previewPathCount === "number" ? String(previewPathCount) : "–"],
     ]],
   ];

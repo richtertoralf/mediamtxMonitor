@@ -70,7 +70,7 @@ assert.match(srtPublisher, /<h2 class="panel-title">IN<\/h2>/);
 assert.match(srtPublisher, /SRT/);
 assert.match(srtPublisher, /192\.0\.2\.3:9000/);
 assertMetric(srtPublisher, "RX", "3.75", "Mbit/s");
-assertMetric(srtPublisher, "Total", "4.00 KB");
+assertMetric(srtPublisher, "Total", "4.00\u00a0KB");
 assertMetric(srtPublisher, "RTT", "24.00", "ms");
 assertMetric(srtPublisher, "Rcv Latency", "2000", "ms");
 assertRttLatencyRelation(srtPublisher, "good", "1%", 3, "83.3×");

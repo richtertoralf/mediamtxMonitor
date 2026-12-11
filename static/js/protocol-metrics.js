@@ -24,7 +24,7 @@ function renderConnectionStability(connection) {
   const value = changes == null || changes === 0
     ? "stable"
     : changes === 1 && seconds != null
-      ? `changed ${Math.max(0, Math.floor(seconds))} s ago`
+      ? `changed ${Math.max(0, Math.floor(seconds))}\u00a0s ago`
       : `${formatCount(changes)} changes / 60s`;
   return metric("Connection", value);
 }
@@ -46,7 +46,7 @@ function formatIceCandidate(candidate) {
     if (!raw) return null;
     const [type, protocol, address, port] = raw.split("/");
     if (type && protocol && address && port) {
-      return `${type} · ${protocol.toUpperCase()} · ${address}:${port}`;
+      return `${type}\u00a0· ${protocol.toUpperCase()}\u00a0· ${address}:${port}`;
     }
     return raw;
   }
@@ -58,16 +58,17 @@ function formatIceCandidate(candidate) {
     ? null
     : String(candidate.protocol).toUpperCase();
   const parts = [candidate.type, protocol, endpoint].filter(Boolean);
-  return parts.length ? parts.join(" · ") : null;
+  return parts.length ? parts.join("\u00a0· ") : null;
 }
 
+/** ICE pair as a full grid row: addresses with port do not fit a half cell. */
 function iceMetric(metadata) {
   const local = formatIceCandidate(metadata.local_candidate);
   const remote = formatIceCandidate(metadata.remote_candidate);
-  if (local && remote) return metric("ICE", `${local} ↔ ${remote}`);
-  if (local) return metric("ICE Local", local);
-  if (remote) return metric("ICE Remote", remote);
-  return null;
+  const item = local && remote ? metric("ICE", [`${local}\u00a0↔`, remote])
+    : local ? metric("ICE Local", local)
+      : remote ? metric("ICE Remote", remote) : null;
+  return item && {...item, wide: true};
 }
 
 export function renderNonSrtMetrics(connection, direction, totalBytes) {

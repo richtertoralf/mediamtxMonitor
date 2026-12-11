@@ -77,17 +77,17 @@ const now = Date.UTC(2026, 10, 7, 9, 0, 10);
 
 renderTopBarConnection(now / 1000 - 1.2, now);
 assert.equal(conn.className, "topbar-conn data-age-fresh");
-assert.equal(connTexts()[0], "Daten aktuell · 1.2 s");
+assert.equal(connTexts()[0], "Daten aktuell · 1.2\u00a0s");
 assert.equal(conn.children[0].attributes["aria-live"], "polite");
 assert.match(connTexts()[1], /^\d{2}:\d{2}:\d{2}$/);
 
 renderTopBarConnection(now / 1000 - 6.2, now);
 assert.equal(conn.className, "topbar-conn data-age-warning");
-assert.equal(connTexts()[0], "Daten aktuell · 6.2 s");
+assert.equal(connTexts()[0], "Daten aktuell · 6.2\u00a0s");
 
 renderTopBarConnection(now / 1000 - 42, now);
 assert.equal(conn.className, "topbar-conn data-age-stale");
-assert.equal(connTexts()[0], "Keine aktuellen Daten · seit 42.0 s");
+assert.equal(connTexts()[0], "Keine aktuellen Daten · seit 42.0\u00a0s");
 
 renderTopBarConnection(null, now);
 assert.equal(conn.className, "topbar-conn data-age-unknown");

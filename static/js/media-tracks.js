@@ -9,8 +9,8 @@ import {escapeHtml, optionalNumber} from "./format-utils.js";
 function formatSampleRate(sampleRate) {
   const value = optionalNumber(sampleRate);
   if (value == null || value <= 0) return null;
-  if (value >= 1000) return `${Number((value / 1000).toFixed(1))} kHz`;
-  return `${value} Hz`;
+  if (value >= 1000) return `${Number((value / 1000).toFixed(1))}\u00a0kHz`;
+  return `${value}\u00a0Hz`;
 }
 
 function formatChannels(channelCount) {
@@ -18,7 +18,7 @@ function formatChannels(channelCount) {
   if (value == null || value <= 0) return null;
   if (value === 1) return "Mono";
   if (value === 2) return "Stereo";
-  return `${value} Kanäle`;
+  return `${value}\u00a0Kanäle`;
 }
 
 export function renderMedia(stream) {
@@ -30,9 +30,9 @@ export function renderMedia(stream) {
     if (track.width != null && track.height != null) {
       parts.push(`${track.width}×${track.height}`);
     } else if (track.width != null) {
-      parts.push(`${track.width} px breit`);
+      parts.push(`${track.width}\u00a0px breit`);
     } else if (track.height != null) {
-      parts.push(`${track.height} px hoch`);
+      parts.push(`${track.height}\u00a0px hoch`);
     }
     if (parts.length) lines.push(parts.join(" · "));
   }

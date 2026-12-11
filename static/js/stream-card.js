@@ -216,7 +216,7 @@ export function renderForwardDestination(destination, index = 0) {
       <h3>Forward ${index + 1}${isForwardSending(destination) ? ' <span class="tally">LIVE</span>' : ""}</h3>
       <div class="connection-heading">
         <span>${escapeHtml(type ? String(type).toUpperCase() : "—")}</span>
-        <span class="forward-state">· ${escapeHtml(state || "—")}</span>
+        <span class="forward-state">·\u00a0${escapeHtml(state || "—")}</span>
       </div>
       ${renderForwardMetrics(destination)}
     </section>
@@ -323,7 +323,7 @@ function renderHeaderContent(stream, lostSince = null) {
   return `
     <div class="stream-name">${escapeHtml(stream?.name || "—")}${rule}${renderHeaderBadges(stream)}</div>
     <div class="stream-status${status.className}"${times ? ` title="${escapeHtml(times)}"` : ""}>
-      <span class="live-dot"></span>${status.text} · ${outCount} OUT${status.action}
+      <span class="live-dot"></span>${status.text}\u00a0· ${outCount}\u00a0OUT${status.action}
     </div>
   `;
 }

@@ -34,6 +34,8 @@ export function formatCount(value) {
   return number == null ? null : `${number}`;
 }
 
+// Number and unit are joined by a no-break space so a line never separates them.
+
 export function formatBytes(bytes) {
   let value = optionalNumber(bytes);
   if (value == null) return null;
@@ -43,7 +45,7 @@ export function formatBytes(bytes) {
     value /= 1024;
     unitIndex++;
   }
-  return `${value.toFixed(unitIndex === 0 ? 0 : 2)} ${units[unitIndex]}`;
+  return `${value.toFixed(unitIndex === 0 ? 0 : 2)}\u00a0${units[unitIndex]}`;
 }
 
 export function formatConnectionAge(created, nowMs = Date.now()) {
@@ -51,10 +53,10 @@ export function formatConnectionAge(created, nowMs = Date.now()) {
   const createdAt = Date.parse(created);
   if (!Number.isFinite(createdAt)) return null;
   const seconds = Math.max(0, Math.floor((nowMs - createdAt) / 1000));
-  if (seconds < 60) return `${seconds} s`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} min`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)} h`;
-  return `${Math.floor(seconds / 86400)} d`;
+  if (seconds < 60) return `${seconds}\u00a0s`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}\u00a0min`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}\u00a0h`;
+  return `${Math.floor(seconds / 86400)}\u00a0d`;
 }
 
 export function formatRelativeTime(value, nowMs = Date.now()) {
@@ -63,10 +65,10 @@ export function formatRelativeTime(value, nowMs = Date.now()) {
   const currentTime = optionalNumber(nowMs);
   if (!Number.isFinite(timestamp) || currentTime == null) return null;
   const seconds = Math.max(0, Math.floor((currentTime - timestamp) / 1000));
-  if (seconds < 60) return `vor ${seconds} s`;
-  if (seconds < 3600) return `vor ${Math.floor(seconds / 60)} min`;
-  if (seconds < 86400) return `vor ${Math.floor(seconds / 3600)} h`;
-  return `vor ${Math.floor(seconds / 86400)} d`;
+  if (seconds < 60) return `vor ${seconds}\u00a0s`;
+  if (seconds < 3600) return `vor ${Math.floor(seconds / 60)}\u00a0min`;
+  if (seconds < 86400) return `vor ${Math.floor(seconds / 3600)}\u00a0h`;
+  return `vor ${Math.floor(seconds / 86400)}\u00a0d`;
 }
 
 /** Format a future native timestamp, for example a session expiry. */
@@ -77,10 +79,10 @@ export function formatUntil(value, nowMs = Date.now()) {
   if (!Number.isFinite(timestamp) || currentTime == null) return null;
   const seconds = Math.floor((timestamp - currentTime) / 1000);
   if (seconds <= 0) return "abgelaufen";
-  if (seconds < 60) return `in ${seconds} s`;
-  if (seconds < 3600) return `in ${Math.floor(seconds / 60)} min`;
-  if (seconds < 86400) return `in ${Math.floor(seconds / 3600)} h`;
-  return `in ${Math.floor(seconds / 86400)} d`;
+  if (seconds < 60) return `in ${seconds}\u00a0s`;
+  if (seconds < 3600) return `in ${Math.floor(seconds / 60)}\u00a0min`;
+  if (seconds < 86400) return `in ${Math.floor(seconds / 3600)}\u00a0h`;
+  return `in ${Math.floor(seconds / 86400)}\u00a0d`;
 }
 
 /** Local clock time (HH:MM:SS) of a Unix timestamp in seconds, "–" if unknown. */
@@ -95,7 +97,7 @@ export function formatDataAge(collectedAt, nowMs = Date.now()) {
   const currentTime = optionalNumber(nowMs);
   if (timestamp == null || currentTime == null) return null;
   const ageSeconds = Math.max(0, currentTime / 1000 - timestamp);
-  return `${ageSeconds.toFixed(1)} s`;
+  return `${ageSeconds.toFixed(1)}\u00a0s`;
 }
 
 /**

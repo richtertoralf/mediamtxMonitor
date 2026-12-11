@@ -519,9 +519,13 @@ body {
   letter-spacing: 0.05em;
 }
 
+/* Passt die Adresse nicht neben das Protokoll, rückt sie geschlossen und
+   bündig in die nächste Zeile; die Protokollbezeichnung bricht nie in sich um. */
 .connection-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
+  column-gap: 0.3em;
   min-width: 0;
   margin-bottom: 7px;
   font-size: var(--rp-size);
@@ -530,7 +534,6 @@ body {
 
 .remote-address {
   min-width: 0;
-  margin-left: 0.3em;
   color: var(--text-muted);
   font-weight: 500;
   overflow-wrap: anywhere;
@@ -561,6 +564,17 @@ body {
 
 .metric-with-assessment {
   flex-wrap: wrap;
+}
+
+.metric-wide {
+  grid-column: 1 / -1;
+}
+
+/* Teilwert als Einheit, z. B. ein ICE-Kandidat: umbrochen wird zuerst zwischen
+   den Teilen, in einem Teil nur, wenn er allein nicht in die Zeile passt. */
+.metric-part {
+  display: inline-block;
+  max-width: 100%;
 }
 
 .metric-full-row {
@@ -914,7 +928,6 @@ body {
 
 .forward-state {
   min-width: 0;
-  margin-left: 0.3em;
   color: var(--text-muted);
   font-weight: 500;
   overflow-wrap: anywhere;
