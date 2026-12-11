@@ -57,7 +57,16 @@ cp -a "$FAKE_REPOSITORY" "$destination"
             self.fake_bin / "apt-get",
             """#!/usr/bin/env bash
 printf 'apt-get %s\n' "$*" >> "$FAKE_LOG"
-[[ "${FAIL_APT:-}" != update || " $* " != *" update "* ]] || exit 100
+# Another package manager holds the list lock for the next N updates.
+if [[ " $* " == *" update "* && -n "${FAKE_APT_LOCKED_UPDATES:-}" ]]; then
+  left=$(cat "$FAKE_APT_LOCKED_UPDATES")
+  if [[ "$left" -gt 0 ]]; then
+    printf '%s\n' "$((left - 1))" > "$FAKE_APT_LOCKED_UPDATES"
+    printf 'E: Could not get lock /var/lib/apt/lists/lock. It is held by process 4242 (unattended-upgr)\n' >&2
+    exit 100
+  fi
+fi
+[[ "${FAIL_APT:-}" != update || " $* " != *" update "* ]] || { printf 'E: Failed to fetch\n' >&2; exit 100; }
 [[ "${FAIL_APT:-}" != install || " $* " != *" install "* ]] || exit 100
 exit 0
 """,
@@ -763,7 +772,9 @@ exec /usr/bin/python3 "$@"
         self.assertIn(
             "apt-get install -q -y --only-upgrade --no-install-recommends "
             "-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "
+            "-o DPkg::Lock::Timeout=600 "
             "redis-server python3 python3-venv ffmpeg rsync ca-certificates", log)
+        self.assertNotIn("Waiting up to", out)
         self.assertLess(log.index("apt-get install"), log.index("monitor_status.py"))
         # Nothing is restarted or newly installed by the monitor itself.
         self.assertNotIn("systemctl restart", log)
@@ -796,6 +807,51 @@ exec /usr/bin/python3 "$@"
                     # The monitor update itself stays; packages are a separate step.
                     self.assertIn("Monitor program updated.", result.stdout)
                     self.assertTrue((self.install_dir / "bin/new.py").is_file())
+
+    def test_package_maintenance_waits_while_another_package_manager_holds_the_lock(self) -> None:
+        """unattended-upgrades after boot must not make the upgrade fail."""
+        self._create_installation(revision="1" * 40 + "\nbranch=main")
+        self._create_source("0.1.0")
+        locked = self.temp_dir / "locked-updates"
+        locked.write_text("2\n", encoding="utf-8")
+        self.env["FAKE_APT_LOCKED_UPDATES"] = str(locked)
+        self.env["MEDIAMTX_MONITOR_APT_LOCK_INTERVAL"] = "0"
+        result = self._run("--upgrade")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.count("Waiting up to 600 s for another package manager"), 1)
+        self.assertIn("already up to date", result.stdout)
+        log = self.log_file.read_text(encoding="utf-8")
+        self.assertEqual(log.count("apt-get -qq --error-on=any update"), 3)
+        self.assertEqual(log.count("apt-get install"), 1)
+
+    def test_package_maintenance_gives_up_on_a_lock_after_the_timeout(self) -> None:
+        self._create_installation(revision="1" * 40 + "\nbranch=main")
+        self._create_source("0.1.0")
+        locked = self.temp_dir / "locked-updates"
+        locked.write_text("1000\n", encoding="utf-8")
+        self.env["FAKE_APT_LOCKED_UPDATES"] = str(locked)
+        self.env["MEDIAMTX_MONITOR_APT_LOCK_TIMEOUT"] = "0"
+        result = self._run("--upgrade")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Could not get lock /var/lib/apt/lists/lock", result.stderr)
+        self.assertIn("Package maintenance failed: apt-get update", result.stderr)
+        self.assertNotIn("already up to date", result.stdout)
+        log = self.log_file.read_text(encoding="utf-8")
+        self.assertEqual(log.count("apt-get -qq --error-on=any update"), 1)
+        self.assertNotIn("apt-get install", log)
+
+    def test_other_apt_update_errors_are_not_retried(self) -> None:
+        """An unreachable package source fails at once, even with time left to wait."""
+        self._create_installation(revision="1" * 40 + "\nbranch=main")
+        self._create_source("0.1.0")
+        self.env["FAIL_APT"] = "update"
+        self.env["MEDIAMTX_MONITOR_APT_LOCK_INTERVAL"] = "0"
+        result = self._run("--upgrade")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("E: Failed to fetch", result.stderr)
+        self.assertNotIn("Waiting up to", result.stdout)
+        log = self.log_file.read_text(encoding="utf-8")
+        self.assertEqual(log.count("apt-get -qq --error-on=any update"), 1)
 
     def test_failed_operation_check_gives_no_success_message(self) -> None:
         self._create_installation(revision="1" * 40 + "\nbranch=main")

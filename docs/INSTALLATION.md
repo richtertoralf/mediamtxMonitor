@@ -20,6 +20,10 @@ Distributionen lehnt er ab.
 gibt. Der Monitor läuft mit dem Python 3 der Distribution ab Version 3.10 in
 einer eigenen venv. Einzige Voraussetzung vor der Installation ist `git`; alle
 übrigen Pakete installiert der Installer nach einem eigenen `apt-get update`.
+Hält ein anderer Paketmanager die apt-Sperren, etwa `unattended-upgrades` kurz
+nach dem Start eines Servers, wartet der Installer bis zu 10 min darauf, statt
+abzubrechen; das gilt ebenso für die [Paketpflege](#paketpflege-beim-upgrade)
+beim Upgrade.
 
 Die Laufzeit benötigt MediaMTX v1.21.0 oder neuer
 ([MediaMTX-Daten](MEDIAMTX_DATA.md#unterstützte-versionen)).
@@ -219,7 +223,8 @@ selbst nichts neu; den Neustart von Redis löst bei einer neuen Version das
 Paket aus. Weitere Neustarts nach Paketupdates, etwa durch `needrestart`,
 folgen der Einstellung des Systems. Die Monitor-Dienste verbinden sich danach
 von selbst neu. Eine nicht erreichbare Paketquelle gilt als Fehler, weil sie
-das fällige Update enthalten kann.
+das fällige Update enthalten kann. Belegt ein anderer Paketmanager die
+apt-Sperren, wartet die Paketpflege bis zu 10 min und meldet das einmal.
 Anschließend prüft das Upgrade wie `mediamtx-monitor --status`, ob Redis
 erreichbar ist und kein Monitor-Dienst ausgefallen ist, und wartet dafür bis
 zu 30 s. Schlägt die Paketpflege oder diese Prüfung fehl, endet es mit einer

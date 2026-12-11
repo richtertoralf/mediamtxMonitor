@@ -30,6 +30,10 @@ readonly MAINTAINED_PACKAGES=(redis-server python3 python3-venv ffmpeg rsync ca-
 readonly CHECK_ATTEMPTS=10
 readonly CHECK_SECONDS=30
 readonly CHECK_INTERVAL="${MEDIAMTX_MONITOR_CHECK_INTERVAL:-3}"
+# How long package maintenance waits while another package manager (e.g.
+# unattended-upgrades shortly after boot) holds the apt locks.
+readonly APT_LOCK_TIMEOUT="${MEDIAMTX_MONITOR_APT_LOCK_TIMEOUT:-600}"
+readonly APT_LOCK_INTERVAL="${MEDIAMTX_MONITOR_APT_LOCK_INTERVAL:-10}"
 
 fail() {
   printf 'Error: %s\n' "$*" >&2
@@ -296,6 +300,28 @@ upgrade_cleanup() {
   exit "$status"
 }
 
+# apt-get update has no option to wait for its list lock (DPkg::Lock::Timeout
+# covers only the dpkg lock of apt-get install), so it is repeated while
+# another package manager holds the lock. Any other error fails at once.
+apt_update() {
+  local output deadline=$((SECONDS + APT_LOCK_TIMEOUT)) waiting=0
+  while :; do
+    if output=$(LC_ALL=C DEBIAN_FRONTEND=noninteractive apt-get -qq --error-on=any update 2>&1); then
+      [ -z "$output" ] || printf '%s\n' "$output"
+      return 0
+    fi
+    if [[ "$output" != *"Could not get lock"* ]] || [ "$SECONDS" -ge "$deadline" ]; then
+      printf '%s\n' "$output" >&2
+      return 1
+    fi
+    if [ "$waiting" -eq 0 ]; then
+      printf 'Waiting up to %s s for another package manager to release the apt lock.\n' "$APT_LOCK_TIMEOUT"
+      waiting=1
+    fi
+    sleep "$APT_LOCK_INTERVAL"
+  done
+}
+
 # Never installs new packages and restarts nothing itself; restarts triggered
 # by a package (redis-server) are allowed. Keeps changed configuration files.
 maintain_packages() {
@@ -304,10 +330,10 @@ maintain_packages() {
   printf 'using it, including this monitor, can be interrupted briefly.\n'
   # An unreachable package source is an error, not a warning: it may be the
   # one that carries the update.
-  DEBIAN_FRONTEND=noninteractive apt-get -qq --error-on=any update || \
-    fail "Package maintenance failed: apt-get update"
+  apt_update || fail "Package maintenance failed: apt-get update"
   DEBIAN_FRONTEND=noninteractive apt-get install -q -y --only-upgrade --no-install-recommends \
     -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+    -o DPkg::Lock::Timeout="$APT_LOCK_TIMEOUT" \
     "${MAINTAINED_PACKAGES[@]}" || fail "Package maintenance failed: apt-get install --only-upgrade"
 }
 

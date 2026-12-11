@@ -199,7 +199,7 @@ class InstallLifecycleTests(unittest.TestCase):
         self.assertIn('[ "$KEEP_CONFIG" = true ] || python3 - "$INSTALL_DIR/config/collector.yaml"', source)
         self.assertNotIn('chown -R "$SERVICE_USER:$SERVICE_GROUP" "$INSTALL_DIR"\n', source)
         self.assertIn('getent passwd "$SERVICE_USER" >/dev/null 2>&1; then\n  printf \'Dienstkonto %s wird übernommen', source)
-        self.assertLess(source.index("REINSTALL=false"), source.index("apt-get update"))
+        self.assertLess(source.index("REINSTALL=false"), source.index("\napt_update || fail"))
 
     def test_package_errors_abort_before_the_monitor_is_set_up(self):
         """Missing packages are installed, present ones upgraded; an apt error stops (#40)."""
@@ -208,13 +208,66 @@ class InstallLifecycleTests(unittest.TestCase):
         block = source.split("apt-get install -y --no-install-recommends", 1)[1].split("\n\n", 1)[0]
         self.assertNotIn("||", block)
         self.assertIn("-o Dpkg::Options::=--force-confold", block)
+        # apt waits for the dpkg lock of another package manager itself.
+        self.assertIn('-o DPkg::Lock::Timeout="$APT_LOCK_TIMEOUT"', block)
         self.assertIn("redis-server", block)
         self.assertLess(source.index("apt-get install -y"), source.index("groupadd --system"))
         self.assertLess(source.index("apt-get install -y"), source.index('install -d -o "$SERVICE_USER"'))
 
+    def _run_apt_update(self, locked: int, fail_other: bool = False, timeout: int = 600):
+        """Run the installer's apt_update with an apt-get stub; returns (status, output, calls)."""
+        lines = self.source.splitlines()
+        start = lines.index("apt_update() {")
+        end = lines.index("}", start)
+        function = "\n".join(lines[start:end + 1])
+        with tempfile.TemporaryDirectory() as temp:
+            stub = Path(temp) / "apt-get"
+            stub.write_text(
+                "#!/bin/bash\n"
+                f"echo call >> {temp}/calls\n"
+                f"left=$(cat {temp}/locked)\n"
+                "if [ \"$left\" -gt 0 ]; then\n"
+                f"  echo $((left - 1)) > {temp}/locked\n"
+                "  echo 'E: Could not get lock /var/lib/apt/lists/lock. It is held by process 4242 (unattended-upgr)' >&2\n"
+                "  exit 100\n"
+                "fi\n"
+                + ("echo 'E: Failed to fetch' >&2; exit 100\n" if fail_other else "echo 'Reading package lists...'\n"),
+                encoding="utf-8")
+            stub.chmod(0o755)
+            (Path(temp) / "locked").write_text(f"{locked}\n", encoding="utf-8")
+            script = "\n".join([
+                "set -Eeuo pipefail",
+                f"PATH={temp}:$PATH",
+                f"APT_LOCK_TIMEOUT={timeout}",
+                "APT_LOCK_INTERVAL=0",
+                function,
+                "apt_update",
+            ])
+            result = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+            calls = (Path(temp) / "calls").read_text(encoding="utf-8").count("call")
+        return result.returncode, result.stdout, calls
+
+    def test_apt_update_waits_while_another_package_manager_holds_the_lock(self):
+        """A fresh VM often runs unattended-upgrades right after boot."""
+        status, output, calls = self._run_apt_update(locked=2)
+        self.assertEqual(status, 0, output)
+        self.assertEqual(calls, 3)
+        self.assertEqual(output.count("apt wird von einem anderen Paketmanager benutzt"), 2)
+        self.assertIn("Reading package lists...", output)
+        # After the timeout the lock error ends the installation.
+        status, output, calls = self._run_apt_update(locked=1000, timeout=0)
+        self.assertEqual(status, 100)
+        self.assertEqual(calls, 1)
+        self.assertIn("Could not get lock", output)
+        # Any other error is not retried.
+        status, output, calls = self._run_apt_update(locked=0, fail_other=True)
+        self.assertEqual(status, 100)
+        self.assertEqual(calls, 1)
+        self.assertIn("E: Failed to fetch", output)
+
     def test_detection_precedes_mutation(self):
         detection = self.source.index('path_mediamtx=')
-        apt_update = self.source.index('apt-get update')
+        apt_update = self.source.index('\napt_update || fail')
         user_creation = self.source.index('groupadd --system')
         self.assertLess(detection, apt_update)
         self.assertLess(detection, user_creation)

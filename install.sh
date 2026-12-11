@@ -14,6 +14,10 @@ readonly MARKER="$INSTALL_DIR/.mediamtx-monitor-install"
 readonly PROGRAM_ITEMS=(bin static venv requirements.txt VERSION REVISION uninstall.sh)
 readonly MINIMUM_MEDIAMTX_VERSION="1.21.0"
 readonly DEFAULT_MEDIAMTX_VERSION="1.22.1"
+# Wartezeit, solange ein anderer Paketmanager (etwa unattended-upgrades kurz
+# nach dem Start) die apt-Sperren hält.
+readonly APT_LOCK_TIMEOUT=600
+readonly APT_LOCK_INTERVAL=10
 INSTALL_MODE=""
 
 fail() {
@@ -23,6 +27,25 @@ fail() {
 
 warn() {
   printf 'WARNUNG: %s\n' "$*" >&2
+}
+
+# apt-get update kann nicht auf seine Listen-Sperre warten (DPkg::Lock::Timeout
+# gilt nur für die dpkg-Sperre beim Installieren); es wird deshalb wiederholt,
+# solange ein anderer Paketmanager die Sperre hält. Andere Fehler brechen ab.
+apt_update() {
+  local output status deadline=$((SECONDS + APT_LOCK_TIMEOUT))
+  while :; do
+    status=0
+    output=$(LC_ALL=C apt-get update 2>&1) || status=$?
+    printf '%s\n' "$output"
+    [ "$status" -ne 0 ] || return 0
+    if [[ "$output" != *"Could not get lock"* ]] || [ "$SECONDS" -ge "$deadline" ]; then
+      return "$status"
+    fi
+    printf 'apt wird von einem anderen Paketmanager benutzt; neuer Versuch in %s s (höchstens %s s).\n' \
+      "$APT_LOCK_INTERVAL" "$APT_LOCK_TIMEOUT"
+    sleep "$APT_LOCK_INTERVAL"
+  done
 }
 
 # Git im Checkout als dessen Eigentümer: Als root lehnt git ein fremdes
@@ -386,11 +409,12 @@ printf 'Installiere MediaMTX Monitor auf %s (%s/%s -> linux_%s).\n' \
   "$OS_NAME" "$DEB_ARCH" "$MACHINE_ARCH" "$MEDIAMTX_ARCH"
 
 export DEBIAN_FRONTEND=noninteractive
-apt-get update
+apt_update || fail "apt-get update fehlgeschlagen."
 # Installiert fehlende Pakete und aktualisiert vorhandene; geänderte
 # Konfigurationsdateien (etwa der Redis-Konfiguration) bleiben erhalten.
 apt-get install -y --no-install-recommends \
   -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+  -o DPkg::Lock::Timeout="$APT_LOCK_TIMEOUT" \
   ca-certificates \
   coreutils \
   curl \
