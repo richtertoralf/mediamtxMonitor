@@ -26,6 +26,8 @@ assert.doesNotMatch(rule(".stream-card:has(.stream-status-lost)"), /background/)
 assert.match(rule(".stream-badge-warn"), /var\(--status-warning\)/);
 assert.doesNotMatch(rule(".stream-badge-warn"), /status-critical/);
 assert.match(rule(".stream-badge-error"), /var\(--status-critical\)/);
+// Badges move to the next line as a whole and keep a closed frame (#83).
+assert.match(rule(".stream-badge"), /display: inline-block;\n  max-width: calc\(100% - 0\.6em\);\n  margin-left: 0\.6em;/);
 
 // Values: monospace, base size, normal weight; they may wrap inside their cell.
 for (const selector of [".metric dd", ".systeminfo dd"]) {

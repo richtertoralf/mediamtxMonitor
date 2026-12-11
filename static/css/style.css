@@ -361,7 +361,11 @@ body {
   font-size: var(--rp-size);
 }
 
+/* Abzeichen rücken als Ganzes in die nächste Zeile; nur wenn eines breiter ist als
+   die Karte, bricht sein Text innerhalb des geschlossenen Rahmens um. */
 .stream-badge {
+  display: inline-block;
+  max-width: calc(100% - 0.6em);
   margin-left: 0.6em;
   padding: 0 0.45em;
   border-radius: 4px;
