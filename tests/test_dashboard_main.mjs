@@ -115,7 +115,9 @@ async function poll(response) {
 const container = elements.streams;
 const noStreams = elements["no-streams"];
 const conn = elements["topbar-conn"];
+// Bei einer Verbindungsstörung stehen Lang- und Kurzform als eigene Elemente (#76).
 const connText = () => conn.children[0]?.textContent;
+const connForms = () => conn.children[0].children.map(child => child.textContent);
 const cards = () => container.children;
 const cardOf = name => cards().find(card => card.dataset.stream === name);
 const headerOf = name => cardOf(name).querySelector(".stream-header").innerHTML;
@@ -149,8 +151,10 @@ assert.equal(cards().length, 2);
 assert.equal(stale(), true);
 assert.equal(noStreams.style.display, "none");
 assert.equal(conn.className, "topbar-conn connection-lost");
-assert.match(connText(), /^Verbindung zum Monitor unterbrochen seit \d{2}:\d{2}:\d{2}$/);
-assert.ok(connText().endsWith(clock(failedAt)) || connText().endsWith(clock(failedAt + 1)));
+assert.equal(connForms().length, 2);
+assert.match(connForms()[0], /^Verbindung zum Monitor unterbrochen seit \d{2}:\d{2}:\d{2}$/);
+assert.ok(connForms()[0].endsWith(clock(failedAt)) || connForms()[0].endsWith(clock(failedAt + 1)));
+assert.equal(connForms()[1], "Unterbrochen");
 assert.equal(conn.children[1].textContent, clock(lastCollected));
 // Störungsblock unter dem Kopfband: Grund, seit wann, angezeigter Stand, Handlung (#66).
 assert.equal(fault.hidden, false);
@@ -161,9 +165,9 @@ assert.match(fault.textContent, new RegExp(`^Verbindung zum Monitor unterbrochen
 assert.deepEqual(tallyTexts(), ["Kein aktueller Nachweis"]);
 
 // HTTP-Fehler der API: eigener Text, der Beginn der Unterbrechung bleibt.
-const sinceText = connText().slice(-8);
+const sinceText = connForms()[0].slice(-8);
 await poll(failing(500));
-assert.equal(connText(), `Monitor-API antwortet mit HTTP 500 seit ${sinceText}`);
+assert.deepEqual(connForms(), [`Monitor-API antwortet mit HTTP 500 seit ${sinceText}`, "API-Fehler · HTTP 500"]);
 assert.match(fault.textContent, new RegExp(`^Monitor-API antwortet mit HTTP 500 seit ${sinceText}\\. `
   + `Angezeigt wird der Stand von ${clock(lastCollected)}\\. Monitor-Dienst und Redis prüfen`));
 assert.equal(cards().length, 2);

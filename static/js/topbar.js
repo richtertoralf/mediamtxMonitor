@@ -8,6 +8,8 @@
  * (bernstein), unbekannt grau. Keine Zustandsfarbe für normale Werte. Erreicht der
  * Browser die Monitor-API nicht, steht dort statt des Datenalters die
  * Unterbrechung (kritisch, hohler Punkt); das sagt nichts über die Streams.
+ * Auf schmalen Bildschirmen steht dort dann nur das Zustandswort
+ * („Unterbrochen“, „API-Fehler · HTTP 503“), damit das Kopfband nicht umbricht.
  *
  * Bei einer Störung (Browser ohne Verbindung, Serverdaten veraltet) steht
  * zusätzlich unter dem Kopfband ein Störungsblock mit Grund, Zeitpunkt und
@@ -65,9 +67,20 @@ export function renderTopBarConnection(collectedAt, nowMs = Date.now(), connecti
   text.setAttribute("aria-live", "polite");
   if (connectionError) {
     const since = formatClock(connectionError.since);
-    text.textContent = connectionError.status
+    const sentence = connectionError.status
       ? `Monitor-API antwortet mit HTTP ${connectionError.status} seit ${since}`
       : `Verbindung zum Monitor unterbrochen seit ${since}`;
+    // Narrow screens show only the state word (CSS); the fault block below and
+    // the tooltip keep the full sentence. Hidden text is not read out.
+    const long = document.createElement("span");
+    long.className = "data-age-long";
+    long.textContent = sentence;
+    const short = document.createElement("span");
+    short.className = "data-age-short";
+    short.setAttribute("title", sentence);
+    short.textContent = connectionError.status ? `API-Fehler · HTTP ${connectionError.status}` : "Unterbrochen";
+    text.appendChild(long);
+    text.appendChild(short);
   } else {
     text.textContent = ageText == null
       ? "Datenalter unbekannt"

@@ -280,7 +280,7 @@ letzten Stand sichtbar lassen:
   die Seite neu geladen wird.
 - **Serverdaten veraltet:** `collected_at` ist älter als 10 s oder fehlt.
 - **Browser ohne Verbindung:** Der Abruf der Monitor-API scheitert; das
-  Kopfband nennt den Beginn der Unterbrechung.
+  Kopfband meldet die Unterbrechung.
 
 In den beiden letzten Fällen sind die Karten gedämpft und zeigen kein LIVE;
 die Leiste „Was sendet“ zeigt „Kein aktueller Nachweis“.
