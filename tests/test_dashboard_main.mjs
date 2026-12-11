@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
 
 // Ablauf des Dashboards (main.js) mit nachgebildetem DOM, fetch und Timer (#37):
 // Abruffehler leeren die Liste nicht, veraltete Stände sind gekennzeichnet,
@@ -68,8 +69,9 @@ class FakeTextElement extends FakeElement {
   get textContent() { return this.text; }
 }
 
+const requestedIds = new Set();
 const elements = Object.fromEntries(
-  ["streams", "no-streams", "page-title", "topbar-ctx", "topbar-conn", "foot-version", "systeminfo",
+  ["streams", "no-streams", "page-title", "topbar-ctx", "topbar-conn", "systeminfo",
     "mode-toggle", "fault"]
     .map(id => [id, new FakeElement()]),
 );
@@ -78,7 +80,7 @@ elements["tally-bar"].hidden = true;
 globalThis.document = {
   title: "",
   createElement: tagName => new FakeElement(tagName),
-  getElementById: id => elements[id] ?? null,
+  getElementById: id => { requestedIds.add(id); return elements[id] ?? null; },
   documentElement: new FakeElement("html"),
 };
 globalThis.window = {location: {hostname: "monitor.example"}};
@@ -128,10 +130,29 @@ const tallyTexts = () => tallyBar.children.filter(child => !child.hidden).map(ch
 
 // Start: zwei laufende Streams, frischer Stand.
 const sending = {id: "f1", type: "srt", state: "forwarding", bitrate_mbps: 2, transmission: {status: "sending"}};
-responses.push(ok(snapshot([running("cam/a", {forwardDestinations: [sending]}), running("cam/b")])));
+responses.push(ok({...snapshot([running("cam/a", {forwardDestinations: [sending]}), running("cam/b")]),
+  monitor_version: "0.9.4", mediamtx_version: "v1.21.3"}));
 await import("../static/js/main.js");
 await flush();
 await flush();
+// Monitor and MediaMTX versions differ and each appears once, in its own place (#91):
+// the monitor version beside the name, the MediaMTX version labelled with its name.
+const pageTitle = elements["page-title"];
+assert.equal(pageTitle.textContent, "MediaMTX Monitor");
+assert.deepEqual(pageTitle.children.map(child => child.textContent), ["v0.9.4"]);
+assert.equal(document.title, "MediaMTX Monitor v0.9.4");
+const contextTexts = elements["topbar-ctx"].children.map(item => item.children.map(child => child.textContent).join(" "));
+assert.ok(contextTexts.includes("MediaMTX v1.21.3"), contextTexts.join(" | "));
+assert.ok(contextTexts.some(text => text.startsWith("Host ")), contextTexts.join(" | "));
+assert.ok(!contextTexts.some(text => text.includes("0.9.4")));
+assert.equal(requestedIds.has("foot-version"), false);
+{
+  const html = await readFile(new URL("../static/index.html", import.meta.url), "utf8");
+  const footer = html.match(/<footer[\s\S]*?<\/footer>/)[0];
+  assert.doesNotMatch(footer, /foot-version|Monitor v|\d+\.\d+\.\d+/);
+  assert.match(footer, /href="\/api\/streams"/);
+  assert.match(footer, /Dokumentation/);
+}
 assert.deepEqual(cards().map(card => card.dataset.stream), ["cam/a", "cam/b"]);
 assert.match(cardOf("cam/a").innerHTML, /LIVE · 1 Forward/);
 assert.equal(stale(), false);

@@ -22,12 +22,14 @@ export function isStreamActive(stream) {
 
 /** Render application and version in the top bar and the browser tab. */
 export function renderMonitorTitle(titleElement, monitorVersion) {
-  const version = typeof monitorVersion === "string" ? monitorVersion.trim() : "";
+  // The only visible monitor version; without one none is shown (no guess).
+  const version = typeof monitorVersion === "string" ? monitorVersion.trim().replace(/^v/i, "") : "";
   if (titleElement) {
     titleElement.textContent = "MediaMTX Monitor";
     if (version) {
       const versionElement = document.createElement("span");
       versionElement.className = "topbar-version";
+      versionElement.title = "Version dieses Monitors";
       versionElement.textContent = `v${version}`;
       titleElement.appendChild(versionElement);
     }

@@ -48,6 +48,12 @@ assert.equal(pageTitle.children.length, 1);
 assert.equal(pageTitle.children[0].className, "topbar-version");
 assert.equal(pageTitle.children[0].textContent, "v0.8.0");
 assert.equal(document.title, "MediaMTX Monitor v0.8.0");
+assert.equal(pageTitle.children[0].title, "Version dieses Monitors");
+// A leading "v" from the source is not doubled (#91).
+renderMonitorTitle(pageTitle, " v0.9.4 ");
+assert.equal(pageTitle.children.at(-1).textContent, "v0.9.4");
+assert.equal(document.title, "MediaMTX Monitor v0.9.4");
+pageTitle.textContent = "";
 renderMonitorTitle(pageTitle, undefined);
 assert.equal(pageTitle.textContent, "MediaMTX Monitor");
 assert.equal(pageTitle.children.length, 0);
