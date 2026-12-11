@@ -187,9 +187,9 @@ assertMetric(webRtcPublisher, "Jitter", "2.25", "ms");
 assertMetric(webRtcPublisher, "RTP Loss", windowPair("1", "3"), "pkt");
 assertMetric(webRtcPublisher, "Peer", "established");
 assertMetric(webRtcPublisher, "Path Frame Error", windowPair("2", "4"));
-assert.match(webRtcPublisher, /host · UDP · 10\.0\.0\.1:5000/);
+assert.match(webRtcPublisher, /host\u00a0· UDP\u00a0· 10\.0\.0\.1:5000/);
 // The separator stays with the address; the heading wraps between protocol and address (#89).
-assert.match(webRtcPublisher, /<span>WebRTC<\/span>\s*<span class="remote-address">· 192\.0\.2\.30:5000<\/span>/);
+assert.match(webRtcPublisher, /<span>WebRTC<\/span>\s*<span class="remote-address">·\u00a0192\.0\.2\.30:5000<\/span>/);
 assert.match(webRtcPublisher, /aria-label="Jitter-Verlauf der letzten 60 Sekunden"/);
 assert.doesNotMatch(webRtcPublisher, /metric-label">RTT|SRT Impact/);
 

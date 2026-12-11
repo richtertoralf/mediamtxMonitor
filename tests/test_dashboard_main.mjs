@@ -216,7 +216,7 @@ assert.match(headerOf("cam/a"), /<\/span>AKTIV/);
 await poll(ok(snapshot([running("cam/a"), running("cam/b")], now() - 60)));
 assert.equal(stale(), true);
 assert.equal(conn.className, "topbar-conn data-age-stale");
-assert.match(connText(), /^Keine aktuellen Daten · seit 6\d\.\d s$/);
+assert.match(connText(), /^Keine aktuellen Daten · seit 6\d\.\d\u00a0s$/);
 assert.equal(fault.hidden, false);
 assert.equal(fault.className, "fault-block fault-warning");
 assert.match(fault.textContent, /^Keine aktuellen Daten seit \d{2}:\d{2}:\d{2}\. Erfassungsdienst prüfen/);
