@@ -61,6 +61,12 @@ assert.match(rendererStyles, /\.metric dd\s*\{[^}]*text-align:\s*right;/s);
 // #62: a value may move below its label and break between sub-values, never overflow.
 assert.match(rendererStyles, /\.metric dd\s*\{[^}]*overflow-wrap:\s*break-word;/s);
 assert.match(rendererStyles, /\.metric dt\s*\{[^}]*white-space:\s*nowrap;/s);
+// #81: the unit moves below the label only when needed, so the value stays on the
+// first line as long as label and value fit side by side, at every width.
+assert.match(rendererStyles, /\.metric dt\s*\{[^}]*flex:\s*1 1 0;[^}]*flex-wrap:\s*wrap;[^}]*min-width:\s*min-content;/s);
+assert.match(rendererStyles, /\.metric-unit\s*\{[^}]*white-space:\s*nowrap;/s);
+assert.doesNotMatch(rendererStyles, /\.metric-unit\s*\{[^}]*display:\s*block;/s);
+assert.doesNotMatch(rendererStyles, /\.metric dt\s*\{[^}]*display:\s*block;/s);
 assert.match(rendererStyles, /\.metric-label\s*\{[^}]*white-space:\s*nowrap;/s);
 assert.match(rendererStyles, /\.metric-grid\s*\{[^}]*border:\s*1px solid var\(--border\);/s);
 assert.match(rendererStyles, /\.metric-full-row\s*\{[^}]*grid-column:\s*1 \/ -1;/s);
