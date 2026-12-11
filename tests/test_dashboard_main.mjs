@@ -136,13 +136,14 @@ await import("../static/js/main.js");
 await flush();
 await flush();
 // Monitor and MediaMTX versions differ and each appears once, in its own place (#91):
-// the monitor version beside the name, the server version labelled in the middle.
+// the monitor version beside the name, the MediaMTX version labelled with its name.
 const pageTitle = elements["page-title"];
 assert.equal(pageTitle.textContent, "MediaMTX Monitor");
 assert.deepEqual(pageTitle.children.map(child => child.textContent), ["v0.9.4"]);
 assert.equal(document.title, "MediaMTX Monitor v0.9.4");
 const contextTexts = elements["topbar-ctx"].children.map(item => item.children.map(child => child.textContent).join(" "));
-assert.ok(contextTexts.includes("MediaMTX-Server v1.21.3"), contextTexts.join(" | "));
+assert.ok(contextTexts.includes("MediaMTX v1.21.3"), contextTexts.join(" | "));
+assert.ok(contextTexts.some(text => text.startsWith("Host ")), contextTexts.join(" | "));
 assert.ok(!contextTexts.some(text => text.includes("0.9.4")));
 assert.equal(requestedIds.has("foot-version"), false);
 {
