@@ -1,8 +1,9 @@
 /**
  * MediaMTX Monitor - Kopfband des Dashboards.
  *
- * Links Anwendung und Version (renderMonitorTitle), Mitte Server, MediaMTX-
- * Version und Streamzahl, rechts Datenalter mit Uhrzeit der Erfassung.
+ * Links Anwendung und Monitor-Version (renderMonitorTitle), Mitte Server,
+ * Version des MediaMTX-Servers und Streamzahl, rechts Datenalter mit Uhrzeit
+ * der Erfassung. Die Monitor-Version steht nur links; die Fußzeile trägt keine.
  * Zustand zuerst, dann das Alter: „Daten aktuell · 0.9 s“ (bis 3 s neutral mit
  * Punkt, bis 10 s bernstein), älter „Keine aktuellen Daten · seit … s“
  * (bernstein), unbekannt grau. Keine Zustandsfarbe für normale Werte. Erreicht der
@@ -18,9 +19,10 @@
 
 import {dataAgeStatusClass, formatClock, formatDataAge} from "./format-utils.js";
 
-function item(label, value) {
+function item(label, value, title = null) {
   const wrapper = document.createElement("span");
   wrapper.className = "topbar-item";
+  if (title) wrapper.title = title;
   const labelElement = document.createElement("span");
   labelElement.className = "topbar-label";
   labelElement.textContent = label;
@@ -31,7 +33,7 @@ function item(label, value) {
   return wrapper;
 }
 
-/** Server, MediaMTX-Version und Streamzahl in der Mitte des Kopfbands. */
+/** Server, Version des MediaMTX-Servers und Streamzahl in der Mitte des Kopfbands. */
 export function renderTopBarContext(result = {}, activeStreamCount = 0) {
   const container = document.getElementById("topbar-ctx");
   if (!container) return;
@@ -44,7 +46,9 @@ export function renderTopBarContext(result = {}, activeStreamCount = 0) {
   // MediaMTX reports its version with a leading "v" (e.g. "v1.21.3"); show it once.
   const rawVersion = typeof result?.mediamtx_version === "string" ? result.mediamtx_version.trim() : "";
   const version = rawVersion ? `v${rawVersion.replace(/^v/i, "")}` : "unbekannt";
-  container.appendChild(item("MediaMTX", version));
+  // Labelled as the server software so it is not read as the monitor's own version.
+  container.appendChild(item("MediaMTX-Server", version,
+    "Version des überwachten MediaMTX-Servers, gemeldet von dessen Control API"));
   container.appendChild(item("Streams", `${activeStreamCount} aktiv`));
 }
 
@@ -145,12 +149,4 @@ export function renderFaultBlock(collectedAt, nowMs = Date.now(), connectionErro
     command.textContent = message.command;
     element.appendChild(command);
   }
-}
-
-/** Version in der Fußzeile. */
-export function renderFooterVersion(monitorVersion) {
-  const element = document.getElementById("foot-version");
-  if (!element) return;
-  const version = typeof monitorVersion === "string" ? monitorVersion.trim() : "";
-  element.textContent = version ? `MediaMTX Monitor v${version}` : "MediaMTX Monitor";
 }

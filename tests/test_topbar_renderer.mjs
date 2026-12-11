@@ -41,7 +41,6 @@ class FakeElement {
 const elements = {
   "topbar-ctx": new FakeElement("div"),
   "topbar-conn": new FakeElement("div"),
-  "foot-version": new FakeElement("span"),
   fault: new FakeElement("div"),
 };
 globalThis.document = {
@@ -49,19 +48,21 @@ globalThis.document = {
   getElementById: id => elements[id] ?? null,
 };
 
-const {faultMessage, renderFaultBlock, renderFooterVersion, renderTopBarConnection, renderTopBarContext} =
+const {faultMessage, renderFaultBlock, renderTopBarConnection, renderTopBarContext} =
   await import("../static/js/topbar.js");
 
 const contextTexts = () => elements["topbar-ctx"].children.map(item =>
   item.children.map(child => child.textContent).join(" "));
 
 renderTopBarContext({systeminfo: {host: "mediamtx-01", server_ips: ["192.0.2.10"]}, mediamtx_version: "1.21.0"}, 2);
-assert.deepEqual(contextTexts(), ["Server mediamtx-01 · 192.0.2.10", "MediaMTX v1.21.0", "Streams 2 aktiv"]);
+assert.deepEqual(contextTexts(), ["Server mediamtx-01 · 192.0.2.10", "MediaMTX-Server v1.21.0", "Streams 2 aktiv"]);
+// The MediaMTX version is labelled as the server software (#91).
+assert.match(elements["topbar-ctx"].children[1].title, /MediaMTX-Servers/);
 
 renderTopBarContext({systeminfo: {host: "mediamtx-01",
   server_ips: ["203.0.113.9", "192.0.2.3", "198.51.100.17", "10.0.0.9"]}}, 0);
 assert.equal(contextTexts()[0], "Server mediamtx-01 · 203.0.113.9 · 192.0.2.3 · 198.51.100.17");
-assert.equal(contextTexts()[1], "MediaMTX unbekannt");
+assert.equal(contextTexts()[1], "MediaMTX-Server unbekannt");
 assert.equal(contextTexts()[2], "Streams 0 aktiv");
 
 renderTopBarContext({}, 0);
@@ -69,7 +70,7 @@ assert.equal(contextTexts()[0], "Server – · –");
 
 // MediaMTX liefert die Version mit führendem "v" (/v3/info); kein doppeltes Präfix.
 renderTopBarContext({mediamtx_version: "v1.21.3"}, 1);
-assert.equal(contextTexts()[1], "MediaMTX v1.21.3");
+assert.equal(contextTexts()[1], "MediaMTX-Server v1.21.3");
 
 const conn = elements["topbar-conn"];
 const connTexts = () => conn.children.map(child => child.textContent);
@@ -158,8 +159,3 @@ assert.equal(fault.hidden, true);
 assert.equal(fault.className, "fault-block");
 assert.equal(fault.textContent, "");
 assert.equal(fault.children.length, 0);
-
-renderFooterVersion("0.8.8");
-assert.equal(elements["foot-version"].textContent, "MediaMTX Monitor v0.8.8");
-renderFooterVersion(undefined);
-assert.equal(elements["foot-version"].textContent, "MediaMTX Monitor");

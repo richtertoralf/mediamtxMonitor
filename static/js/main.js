@@ -24,7 +24,7 @@ import {
 import {renderSystemInfo} from "./systeminfo.js";
 import {renderTallyBar} from "./tally-bar.js";
 import {initModeToggle} from "./theme.js";
-import {renderFaultBlock, renderFooterVersion, renderTopBarConnection, renderTopBarContext} from "./topbar.js";
+import {renderFaultBlock, renderTopBarConnection, renderTopBarContext} from "./topbar.js";
 
 initModeToggle(document.getElementById("mode-toggle"));
 
@@ -57,7 +57,6 @@ function renderResult(result) {
   connectionError = null;
   lastResult = result;
   renderMonitorTitle(pageTitle, result.monitor_version);
-  renderFooterVersion(result.monitor_version);
   refreshIntervalMs = result.streamlist_refresh_ms ?? 1000;
 
   const streams = Array.isArray(result.streams) ? result.streams : [];
