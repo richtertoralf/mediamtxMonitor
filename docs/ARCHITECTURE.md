@@ -236,6 +236,7 @@ andere lesende Anwendungen:
 | `webrtc_base_url` | wirksame, vom Browser erreichbare Basis der Vorschau oder `null` ([MediaMTX-Endpoints](INSTALLATION.md#mediamtx-endpoints)) |
 | `snapshot_refresh_ms` | konfiguriertes Aktualisierungsintervall für Snapshot-Daten |
 | `streamlist_refresh_ms` | konfiguriertes Pollingintervall der Streamliste im Browser |
+| `inactive_card_timeout_seconds` | konfigurierte Zeit in Sekunden, nach der das Dashboard die Karte eines nicht mehr laufenden Streams ausblendet; `0` = nie |
 | `monitor_version` | installierte Monitor-Version aus `VERSION` |
 | `mediamtx_version` | in jedem Collector-Zyklus über `/v3/info` beobachtete MediaMTX-Version, unabhängig von der Streamliste; ohne Beobachtung `null` |
 | `mediamtx_started` | über `/v3/info` beobachteter Startzeitpunkt; ändert sich bei einem MediaMTX-Neustart |
@@ -276,8 +277,17 @@ letzten Stand sichtbar lassen:
   Snapshots ohne den Stream stehen und zeigt die aktuellen Daten des Pfades
   (oder keine, wenn MediaMTX ihn nicht mehr listet). Eine angehakte Vorschau
   zeigt ein Pausezeichen und startet bei Rückkehr des Streams von selbst. Die
-  Karte bleibt, bis der Stream zurückkehrt, der Betrachter sie ausblendet oder
-  die Seite neu geladen wird.
+  Karte bleibt, bis der Stream zurückkehrt, der Betrachter sie ausblendet, die
+  Seite neu geladen wird oder `frontend.inactive_card_timeout_seconds` abläuft
+  (Standard 360 s, `0` = unbegrenzt;
+  [Konfiguration](INSTALLATION.md#konfiguration)). Diese Zeit beginnt mit dem
+  ersten nicht veralteten Snapshot ohne den Stream und wird an `collected_at`
+  gemessen, nicht an der Uhr des Browsers. Ausgeblendet wird nur, wenn ein
+  nicht veralteter Snapshot den Stream weiterhin nicht zeigt; veraltete
+  Serverdaten und eine unterbrochene Verbindung lassen die Karte stehen. Kehrt
+  der Stream zurück, beginnt die Zeit beim nächsten Verlust neu, und eine
+  ausgeblendete Karte erscheint sofort wieder. Das Ausblenden betrifft nur die
+  Anzeige im Browser, nicht MediaMTX-Pfade oder Redis-Daten.
 - **Serverdaten veraltet:** `collected_at` ist älter als 10 s oder fehlt.
 - **Browser ohne Verbindung:** Der Abruf der Monitor-API scheitert; das
   Kopfband meldet die Unterbrechung.

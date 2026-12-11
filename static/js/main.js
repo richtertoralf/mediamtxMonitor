@@ -4,7 +4,11 @@
  * Fragt `/api/streams` im konfigurierten Intervall ab, rendert die Karten und
  * unterscheidet drei Zustände, die alle den letzten Stand sichtbar lassen:
  * - Stream weg: Die Karte bleibt mit „KEIN STREAM seit“ stehen, bis der Stream
- *   zurückkehrt oder der Betrachter sie ausblendet.
+ *   zurückkehrt, der Betrachter sie ausblendet oder sie die eingestellte Zeit
+ *   (`inactive_card_timeout_seconds`, 0 = unbegrenzt) ohne Stream war. Diese
+ *   Zeit zählt ab dem ersten frischen Stand ohne den Stream, gemessen an der
+ *   Erfassungszeit des Collectors; ausgeblendet wird nur bei einem frischen
+ *   Stand, der den Stream weiterhin nicht zeigt.
  * - Serverdaten veraltet: Der Collector liefert keinen frischen Snapshot.
  * - Browser ohne Verbindung: Der Abruf der Monitor-API scheitert.
  * In den beiden letzten Fällen sind die Karten als veraltet gekennzeichnet und
@@ -33,10 +37,27 @@ const noStreams = document.getElementById("no-streams");
 const pageTitle = document.getElementById("page-title");
 const streamCards = new Map(); // Name → Karte
 const lostSince = new Map(); // Name → collected_at des ersten Snapshots ohne laufenden Stream
+const inactiveSince = new Map(); // Name → collected_at des ersten frischen Snapshots ohne ihn
+
+const DEFAULT_INACTIVE_CARD_TIMEOUT_SECONDS = 360;
 
 let refreshIntervalMs = 1000;
 let lastResult = null;
 let connectionError = null; // {since, status} seit dem ersten fehlgeschlagenen Abruf
+
+/** Configured seconds until a card without its stream disappears; 0 keeps it. */
+function inactiveCardTimeoutSeconds(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? value : DEFAULT_INACTIVE_CARD_TIMEOUT_SECONDS;
+}
+
+/** Remove a card from the dashboard only; a returning stream gets a new one. */
+function removeCard(name) {
+  streamCards.get(name)?.remove();
+  streamCards.delete(name);
+  lostSince.delete(name);
+  inactiveSince.delete(name);
+}
 
 function showStaleState(stale) {
   container.classList.toggle("streams-stale", stale);
@@ -75,6 +96,7 @@ function renderResult(result) {
   for (const stream of activeStreams) {
     seen.add(stream.name);
     lostSince.delete(stream.name);
+    inactiveSince.delete(stream.name);
     const card = streamCards.get(stream.name);
     if (card) {
       updateStreamCard(card, stream, result.webrtc_base_url);
@@ -87,11 +109,20 @@ function renderResult(result) {
   }
 
   // A stream that stopped keeps its card with what MediaMTX reports now: the
-  // inactive path, or no path at all.
+  // inactive path, or no path at all. Only fresh snapshots confirm the loss
+  // for the timeout; a stale snapshot neither starts nor ends it.
+  const timeoutSeconds = inactiveCardTimeoutSeconds(result.inactive_card_timeout_seconds);
   const byName = new Map(streams.map(stream => [stream.name, stream]));
   for (const [name, card] of streamCards) {
     if (seen.has(name)) continue;
     if (!lostSince.has(name)) lostSince.set(name, result.collected_at ?? Date.now() / 1000);
+    if (!stale) {
+      if (!inactiveSince.has(name)) inactiveSince.set(name, result.collected_at);
+      if (timeoutSeconds > 0 && result.collected_at - inactiveSince.get(name) >= timeoutSeconds) {
+        removeCard(name);
+        continue;
+      }
+    }
     const current = byName.get(name) || {name, available: false, online: false};
     updateStreamCard(card, current, result.webrtc_base_url, {lostSince: lostSince.get(name)});
   }
@@ -118,9 +149,7 @@ container.addEventListener("click", event => {
   const card = event.target.closest?.(".stream-dismiss")?.closest(".stream-card");
   const name = card?.dataset.stream;
   if (name == null) return;
-  card.remove();
-  streamCards.delete(name);
-  lostSince.delete(name);
+  removeCard(name);
   showStaleState(container.classList.contains("streams-stale"));
 });
 

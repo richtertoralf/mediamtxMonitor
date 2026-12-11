@@ -140,7 +140,10 @@ bleibt die Erfassungszeit des angezeigten Stands. Ein Störungsblock unter dem
 Kopfband nennt zusätzlich Grund, Zeitpunkt und die nächste Prüfung
 (`mediamtx-monitor --status`). Eine Karte
 mit „KEIN STREAM seit …“ bei frischem Stand bedeutet dagegen: MediaMTX meldet
-den Stream nicht mehr als laufend; der Monitor arbeitet.
+den Stream nicht mehr als laufend; der Monitor arbeitet. Nach
+`frontend.inactive_card_timeout_seconds` (Standard 6 min) ohne den Stream
+blendet das Dashboard die Karte aus; kehrt der Stream zurück, erscheint sie
+wieder ([Dashboard](ARCHITECTURE.md#dashboard)).
 
 Die Felder der Antwort beschreibt [ARCHITECTURE.md](ARCHITECTURE.md#http-api).
 

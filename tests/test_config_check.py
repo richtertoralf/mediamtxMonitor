@@ -80,6 +80,35 @@ class ConfigCheckTests(unittest.TestCase):
         ):
             self.assertIn(expected, report)
 
+    def test_inactive_card_timeout_is_validated(self):
+        # Without the key the six-minute default applies (#95).
+        report, code = self.report("frontend:\n  streamlist_refresh_ms: 1000\n")
+        self.assertEqual(code, 0, report)
+        self.assertIn("inactive_card_timeout_seconds = 360  (Default)", report)
+        for value, shown in (("0", "0"), ("90", "90")):
+            with self.subTest(value=value):
+                report, code = self.report(
+                    f"frontend:\n  inactive_card_timeout_seconds: {value}\n"
+                )
+                self.assertEqual(code, 0, report)
+                self.assertIn(f"inactive_card_timeout_seconds = {shown}  (Datei)", report)
+        for value, message in (
+            ("-1", "frontend.inactive_card_timeout_seconds darf nicht negativ sein (0 = unbegrenzt)."),
+            ("1.5", "frontend.inactive_card_timeout_seconds muss eine ganze Zahl sein"),
+            ("'360'", "frontend.inactive_card_timeout_seconds muss eine ganze Zahl sein"),
+            ("true", "frontend.inactive_card_timeout_seconds muss eine ganze Zahl sein"),
+        ):
+            with self.subTest(value=value):
+                report, code = self.report(
+                    f"frontend:\n  inactive_card_timeout_seconds: {value}\n"
+                )
+                self.assertEqual(code, 2, report)
+                self.assertIn(f"Fehler: {message}", report)
+        # Other durations still reject 0.
+        report, code = self.report("frontend:\n  streamlist_refresh_ms: 0\n")
+        self.assertEqual(code, 2, report)
+        self.assertIn("Fehler: frontend.streamlist_refresh_ms muss größer als 0 sein.", report)
+
     def test_secret_values_are_masked(self):
         report, _ = self.report(
             "api_base_url: 'http://admin:geheim@127.0.0.1:9997'\n"

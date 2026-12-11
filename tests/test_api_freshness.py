@@ -83,6 +83,15 @@ class ApiFreshnessTests(unittest.TestCase):
         self.assertEqual(payload["webrtc_base_url"], "https://preview.example:9443")
         self.assertNotIn("api_base_url", payload)
 
+    def test_api_exposes_the_inactive_card_timeout(self):
+        self.api.snapshot_store = RedisStore(FakeRedis({}))
+        payload = json.loads(self.api.get_streams().body)
+        self.assertEqual(payload["inactive_card_timeout_seconds"], 360)
+        frontend = {**self.api.config["frontend"], "inactive_card_timeout_seconds": 0}
+        with mock.patch.dict(self.api.config, {"frontend": frontend}):
+            payload = json.loads(self.api.get_streams().body)
+        self.assertEqual(payload["inactive_card_timeout_seconds"], 0)
+
     def test_configured_preview_base_is_used_without_asking_mediamtx(self):
         def fail(*_args, **_kwargs):
             raise AssertionError("MediaMTX darf nicht befragt werden.")

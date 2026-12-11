@@ -44,3 +44,6 @@ system_monitor:
 frontend:
   snapshot_refresh_ms: 1000
   streamlist_refresh_ms: 1000
+  # Seconds a stream card stays as "KEIN STREAM" before the dashboard hides
+  # it; 0 keeps it until it is dismissed or the page is reloaded.
+  inactive_card_timeout_seconds: 360
