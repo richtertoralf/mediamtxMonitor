@@ -28,6 +28,8 @@ German.
   10 s / 60 s event windows, deepest for SRT.
 - Forward destinations with a transmission check: MediaMTX state plus growing
   outbound bytes. The dashboard shows LIVE only with this evidence.
+- A "Was sendet" band below the top bar names every path whose forwarding is
+  sending, with the target types but never their addresses.
 - Recording status per path as reported by MediaMTX 1.22 or newer (REC).
 - Distinct dashboard states for a stopped stream (the card stays with the time
   of loss), stale collector data and a lost browser connection.
