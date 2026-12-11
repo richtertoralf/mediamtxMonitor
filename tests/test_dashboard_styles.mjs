@@ -63,6 +63,11 @@ assert.doesNotMatch(rule(".systeminfo dd"), /text-align: right/);
 assert.match(html, /<\/header>\s*<div id="tally-bar" class="tally-bar" hidden><\/div>\s*<div id="fault"/);
 assert.match(rule(".tally-bar"), /min-height: calc\(var\(--rp-control-h\) \+ 2px\)/);
 assert.match(rule(".tally-bar"), /background: var\(--rp-panel-2\)/);
+// A band like the top bar (#75): directly below it, edge to edge, only the line below.
+assert.match(rule(".tally-bar"), /margin: calc\(-1 \* var\(--rp-gap\)\) calc\(-1 \* var\(--rp-pad-x\)\) var\(--rp-gap\);/);
+assert.match(rule(".topbar"), /margin: 0 calc\(-1 \* var\(--rp-pad-x\)\) var\(--rp-gap\);/);
+assert.match(rule(".tally-bar"), /border-bottom: var\(--rp-line-w\) solid var\(--border\)/);
+assert.doesNotMatch(rule(".tally-bar"), /border:|border-radius/);
 assert.match(rule(".tally-bar"), /overflow: hidden/);
 assert.match(rule(".tally-bar"), /white-space: nowrap/);
 assert.match(css, /\.tally-bar\[hidden\],\n\.tally-bar \[hidden\] \{\n  display: none;/);
