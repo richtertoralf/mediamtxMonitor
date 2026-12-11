@@ -171,18 +171,18 @@ body {
   background: color-mix(in srgb, var(--status-warning) 10%, transparent);
 }
 
-/* Leiste „Was sendet“: feste Höhe und Lage, eine Zeile, Überlauf als „… +N“ */
+/* Leiste „Was sendet“: Band wie das Kopfband, schließt ohne Lücke daran an und
+   reicht von Rand zu Rand; feste Höhe und Lage, eine Zeile, Überlauf als „… +N“ */
 .tally-bar {
   display: flex;
   align-items: center;
   gap: var(--rp-s2);
   min-height: calc(var(--rp-control-h) + 2px);
-  margin: 0 0 var(--rp-gap);
+  margin: calc(-1 * var(--rp-gap)) calc(-1 * var(--rp-pad-x)) var(--rp-gap);
   padding: 0 var(--rp-pad-x);
   overflow: hidden;
   background: var(--rp-panel-2);
-  border: var(--rp-line-w) solid var(--border);
-  border-radius: var(--rp-radius);
+  border-bottom: var(--rp-line-w) solid var(--border);
   white-space: nowrap;
 }
 
