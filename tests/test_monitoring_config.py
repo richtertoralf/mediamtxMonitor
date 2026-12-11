@@ -138,11 +138,24 @@ class MonitoringConfigTests(unittest.TestCase):
             resolve_system_monitor_config(config)["interval_seconds"], 15
         )
         self.assertEqual(resolve_api_config(config)["listen_port"], 8081)
+        # A configuration without inactive_card_timeout_seconds gets six minutes (#95).
         self.assertEqual(resolve_frontend_config(config), {
             "snapshot_refresh_ms": 1000,
             "streamlist_refresh_ms": 3000,
+            "inactive_card_timeout_seconds": 360,
         })
         self.assertEqual(resolve_logging_config(config)["level"], "DEBUG")
+
+    def test_inactive_card_timeout_accepts_zero_and_other_values(self):
+        for configured, expected in ((0, 0), ("90", 90), (600, 600)):
+            with self.subTest(configured=configured):
+                resolved = resolve_frontend_config({
+                    "frontend": {"inactive_card_timeout_seconds": configured}
+                })
+                self.assertEqual(resolved["inactive_card_timeout_seconds"], expected)
+        self.assertEqual(
+            resolve_frontend_config({})["inactive_card_timeout_seconds"], 360
+        )
 
     def test_namespace_is_trimmed_and_has_exactly_one_trailing_colon(self):
         cases = {

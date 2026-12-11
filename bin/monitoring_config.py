@@ -85,6 +85,8 @@ LOGGING_DEFAULTS: Dict[str, Any] = {
 FRONTEND_DEFAULTS: Dict[str, Any] = {
     "snapshot_refresh_ms": 1000,
     "streamlist_refresh_ms": 1000,
+    # Seconds a card without its stream stays on the dashboard; 0 keeps it.
+    "inactive_card_timeout_seconds": 360,
 }
 
 
@@ -269,10 +271,13 @@ def resolve_logging_config(config: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 def resolve_frontend_config(config: Mapping[str, Any]) -> Dict[str, Any]:
-    """Resolve refresh values exposed by the monitoring API."""
+    """Resolve the dashboard settings exposed by the monitoring API."""
     resolved = _component_config(config, "frontend", FRONTEND_DEFAULTS)
     resolved["snapshot_refresh_ms"] = int(resolved["snapshot_refresh_ms"])
     resolved["streamlist_refresh_ms"] = int(resolved["streamlist_refresh_ms"])
+    resolved["inactive_card_timeout_seconds"] = int(
+        resolved["inactive_card_timeout_seconds"]
+    )
     return resolved
 
 

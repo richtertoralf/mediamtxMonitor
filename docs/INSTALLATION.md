@@ -320,6 +320,7 @@ nicht enthält.
 | `api_server.static_dir`, `api_server.index_file` | Dateien des Dashboards | Pfad, Dateiname | Installationsverzeichnis, `index.html` | |
 | `logging.level` | Log-Stufe der Monitor-API | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` | `INFO` | |
 | `frontend.snapshot_refresh_ms`, `frontend.streamlist_refresh_ms` | Aktualisierungstakt im Browser | ganze Zahl > 0 | `1000` | |
+| `frontend.inactive_card_timeout_seconds` | Sekunden, nach denen das Dashboard die Karte eines Streams ausblendet, der nicht mehr läuft („KEIN STREAM“; [Ablauf](ARCHITECTURE.md#dashboard)) | ganze Zahl ≥ 0; `0` = unbegrenzt | `360` (6 min) | |
 
 `redis.namespace` wird getrimmt und auf genau einen abschließenden Doppelpunkt
 normalisiert; `node.id` wird getrimmt. Explizit leere oder ungültige Werte

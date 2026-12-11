@@ -262,6 +262,154 @@ assert.equal(noStreams.style.display, "block");
 assert.equal(noStreams.textContent, "Keine aktuellen Streamdaten.");
 assert.equal(conn.className, "topbar-conn connection-lost");
 
+// Karten ohne Stream verschwinden nach der eingestellten Zeit (#95). Die Uhr des
+// Browsers steht im Test auf ganzen Sekunden und läuft nur mit advance() vor;
+// Stände sind frisch, wenn collected_at = now().
+const realDateNow = Date.now;
+const frozenMs = Math.floor(realDateNow() / 1000) * 1000;
+let clockOffsetSeconds = 0;
+Date.now = () => frozenMs + clockOffsetSeconds * 1000;
+const advance = seconds => { clockOffsetSeconds += seconds; };
+const names = () => cards().map(card => card.dataset.stream);
+const dismiss = name => container.listeners.click[0]({target: {closest: selector => (selector === ".stream-dismiss"
+  ? {closest: () => cardOf(name)} : null)}});
+
+// Ohne Feld in der Antwort (ältere Konfiguration): Standard 360 s ab dem ersten frischen Stand ohne Stream.
+await poll(ok(snapshot([running("cam/c")])));
+assert.deepEqual(names(), ["cam/c"]);
+advance(1);
+const lostC = now();
+await poll(ok(snapshot([])));
+assert.match(headerOf("cam/c"), new RegExp(`KEIN STREAM seit ${clock(lostC)}`));
+advance(359);
+await poll(ok(snapshot([])));
+assert.deepEqual(names(), ["cam/c"], "kurz vor Ablauf noch sichtbar");
+advance(1);
+await poll(ok(snapshot([])));
+assert.deepEqual(names(), [], "bei Ablauf ausgeblendet");
+assert.equal(noStreams.style.display, "block");
+assert.equal(noStreams.textContent, "Keine Streams aktiv.");
+// Rückkehr nach dem Ausblenden: sofort wieder eine Karte.
+advance(1);
+await poll(ok(snapshot([running("cam/c")])));
+assert.deepEqual(names(), ["cam/c"]);
+assert.match(cardOf("cam/c").innerHTML, /<\/span>AKTIV/);
+assert.equal(noStreams.style.display, "none");
+
+// Rückkehr vor Ablauf setzt die Zeit zurück; der nächste Verlust zählt neu.
+const withTimeout = (streams, seconds) => ({...snapshot(streams), inactive_card_timeout_seconds: seconds});
+advance(1);
+await poll(ok(withTimeout([], 360)));
+advance(300);
+await poll(ok(withTimeout([], 360)));
+advance(1);
+const cardC = cardOf("cam/c");
+await poll(ok(withTimeout([running("cam/c")], 360)));
+assert.equal(cardOf("cam/c"), cardC, "dieselbe Karte, wieder aktiv");
+advance(1);
+await poll(ok(withTimeout([], 360)));
+advance(359);
+await poll(ok(withTimeout([], 360)));
+assert.deepEqual(names(), ["cam/c"], "Zeit läuft ab dem neuen Verlust");
+advance(1);
+await poll(ok(withTimeout([], 360)));
+assert.deepEqual(names(), []);
+
+// Andere eingestellte Zeit.
+advance(1);
+await poll(ok(withTimeout([running("cam/c")], 30)));
+advance(1);
+await poll(ok(withTimeout([], 30)));
+advance(29);
+await poll(ok(withTimeout([], 30)));
+assert.deepEqual(names(), ["cam/c"]);
+advance(1);
+await poll(ok(withTimeout([], 30)));
+assert.deepEqual(names(), []);
+
+// 0 = unbegrenzt: die Karte bleibt, bis sie ausgeblendet wird; Ausblenden bleibt möglich.
+advance(1);
+await poll(ok(withTimeout([running("cam/c")], 0)));
+advance(1);
+await poll(ok(withTimeout([], 0)));
+advance(86400);
+await poll(ok(withTimeout([], 0)));
+assert.deepEqual(names(), ["cam/c"]);
+dismiss("cam/c");
+assert.deepEqual(names(), []);
+
+// Ungültige Werte in der Antwort gelten als Standard.
+for (const invalid of [-5, "30", null, Number.NaN]) {
+  advance(1);
+  await poll(ok(withTimeout([running("cam/c")], invalid)));
+  advance(1);
+  await poll(ok(withTimeout([], invalid)));
+  advance(359);
+  await poll(ok(withTimeout([], invalid)));
+  assert.deepEqual(names(), ["cam/c"], `Wert ${invalid}`);
+  advance(1);
+  await poll(ok(withTimeout([], invalid)));
+  assert.deepEqual(names(), [], `Wert ${invalid}`);
+}
+
+// Von Hand ausgeblendet vor Ablauf: die Rückkehr zeigt sofort eine Karte, und
+// ein neuer Verlust zählt die volle Zeit.
+advance(1);
+await poll(ok(withTimeout([running("cam/c")], 360)));
+advance(1);
+await poll(ok(withTimeout([], 360)));
+advance(100);
+await poll(ok(withTimeout([], 360)));
+dismiss("cam/c");
+assert.deepEqual(names(), []);
+advance(1);
+await poll(ok(withTimeout([running("cam/c")], 360)));
+assert.deepEqual(names(), ["cam/c"]);
+advance(1);
+await poll(ok(withTimeout([], 360)));
+advance(300);
+await poll(ok(withTimeout([], 360)));
+assert.deepEqual(names(), ["cam/c"]);
+dismiss("cam/c");
+
+// Abruffehler und veraltete Stände blenden nicht aus; erst ein frischer Stand,
+// der den Stream weiterhin nicht zeigt, tut es.
+advance(1);
+await poll(ok(withTimeout([running("cam/c")], 360)));
+advance(1);
+const lostAgain = now();
+await poll(ok(withTimeout([], 360)));
+advance(400);
+await poll(new TypeError("Failed to fetch"));
+await poll(failing(503));
+assert.deepEqual(names(), ["cam/c"], "kein Ausblenden ohne Verbindung");
+await poll(ok({...withTimeout([], 360), collected_at: lostAgain + 30}));
+assert.equal(stale(), true);
+assert.deepEqual(names(), ["cam/c"], "kein Ausblenden bei veraltetem Stand");
+await poll(ok(withTimeout([], 360)));
+assert.deepEqual(names(), [], "frischer Stand bestätigt den Verlust");
+
+// Ein veralteter Stand ohne den Stream startet die Zeit nicht; sie beginnt mit
+// dem ersten frischen Stand ohne ihn.
+advance(1);
+await poll(ok(withTimeout([running("cam/c")], 360)));
+advance(1);
+await poll(ok({...withTimeout([], 360), collected_at: now() - 60}));
+assert.equal(stale(), true);
+assert.deepEqual(names(), ["cam/c"]);
+advance(400);
+await poll(ok({...withTimeout([], 360), collected_at: now() - 60}));
+assert.deepEqual(names(), ["cam/c"]);
+await poll(ok(withTimeout([], 360)));
+assert.deepEqual(names(), ["cam/c"], "Zeit beginnt erst jetzt");
+advance(359);
+await poll(ok(withTimeout([], 360)));
+assert.deepEqual(names(), ["cam/c"]);
+advance(1);
+await poll(ok(withTimeout([], 360)));
+assert.deepEqual(names(), []);
+Date.now = realDateNow;
+
 // api.js meldet jeden Abruffehler als MonitorApiError statt als leere Liste.
 {
   const {fetchStreamsFromApi, MonitorApiError} = await import("../static/js/api.js");

@@ -95,6 +95,8 @@ SECTIONS: Dict[str, Tuple[Mapping[str, Any], Callable[..., Any], Tuple[str, ...]
 }
 
 NULLABLE = {("bitrate", "smooth_alpha")}
+# Durations where 0 means "no limit" instead of an invalid interval.
+ZERO_MEANS_UNLIMITED = {("frontend", "inactive_card_timeout_seconds")}
 PORTS = {("redis", "port"), ("api_server", "listen_port")}
 LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 # Exit code of --check and of the services for a missing or invalid
@@ -159,7 +161,10 @@ def _kind_error(section: str, key: str, value: Any, default: Any) -> Optional[st
         return f"{name} muss {expected} sein, gefunden: {json.dumps(value, ensure_ascii=False)}."
     if (section, key) in PORTS and not 1 <= value <= 65535:
         return f"{name} muss ein Port zwischen 1 und 65535 sein."
-    if key.endswith(("_seconds", "_ms")) or key == "ttl":
+    if (section, key) in ZERO_MEANS_UNLIMITED:
+        if value < 0:
+            return f"{name} darf nicht negativ sein (0 = unbegrenzt)."
+    elif key.endswith(("_seconds", "_ms")) or key == "ttl":
         if value <= 0:
             return f"{name} muss größer als 0 sein."
     if (section, key) == ("bitrate", "smooth_alpha") and not 0 < value <= 1:

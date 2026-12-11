@@ -2,8 +2,8 @@
 """
 MediaMTX Monitor - read-only monitoring API.
 
-Serves current stream and host-system snapshots, snapshot freshness, frontend
-refresh settings, and the static dashboard.
+Serves current stream and host-system snapshots, snapshot freshness, dashboard
+settings from the frontend block, and the static dashboard.
 
 Does not poll the MediaMTX Control API, calculate stream metrics, or produce
 monitoring snapshots.
@@ -184,7 +184,7 @@ def serve_index():
 
 @app.get("/api/streams", response_class=JSONResponse, summary="Streamdaten abrufen")
 def get_streams():
-    """Return current snapshots, freshness, and frontend refresh settings."""
+    """Return current snapshots, freshness, and the dashboard settings."""
     try:
         streams = snapshot_store.read_snapshot(REDIS_KEY)
         if streams is None:
@@ -229,6 +229,7 @@ def get_streams():
         "webrtc_base_url": preview_base_url,
         "snapshot_refresh_ms": frontend_cfg["snapshot_refresh_ms"],
         "streamlist_refresh_ms": frontend_cfg["streamlist_refresh_ms"],
+        "inactive_card_timeout_seconds": frontend_cfg["inactive_card_timeout_seconds"],
         "monitor_version": monitor_version,
         "mediamtx_version": mediamtx_version,
         "mediamtx_started": mediamtx_started,

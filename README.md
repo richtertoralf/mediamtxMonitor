@@ -32,7 +32,8 @@ German.
   sending, with the target types but never their addresses.
 - Recording status per path as reported by MediaMTX 1.22 or newer (REC).
 - Distinct dashboard states for a stopped stream (the card stays with the time
-  of loss), stale collector data and a lost browser connection.
+  of loss and disappears after six minutes without the stream, configurable),
+  stale collector data and a lost browser connection.
 - Optional low-bandwidth browser preview per stream over WebRTC; MediaMTX
   starts an FFmpeg transcoder only while a preview is open.
 - Dark and light display, chosen per browser.
@@ -140,6 +141,11 @@ sudo editor /opt/mediamtx-monitoring-backend/config/collector.yaml
 mediamtx-monitor --check             # effective values with their origin
 sudo systemctl restart mediamtx-api mediamtx-collector mediamtx-system
 ```
+
+For example, `frontend.inactive_card_timeout_seconds` sets how long the
+dashboard keeps the card of a stream that stopped: in seconds, default `360`
+(six minutes); `0` keeps it until it is dismissed or the page is reloaded.
+Without the setting, existing installations use the default.
 
 All settings with defaults and which service reads them:
 [Configuration](docs/INSTALLATION.md#konfiguration).
