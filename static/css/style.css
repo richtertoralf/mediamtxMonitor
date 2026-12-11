@@ -575,12 +575,16 @@ body {
   gap: 6px 10px;
 }
 
+/* Beschriftung: Ihre Mindestbreite ist das längste Wort (Beschriftung oder Einheit),
+   den Rest der Zeile füllt sie. Wird es eng, rückt zuerst die Einheit darunter;
+   der Wert bleibt vorn, solange Beschriftung und Wert nebeneinander passen. */
 .metric dt {
   display: flex;
-  flex: 0 0 auto;
+  flex: 1 1 0;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.3em;
-  min-width: 0;
+  gap: 1px 0.3em;
+  min-width: min-content;
   color: var(--text-muted);
   font-size: var(--rp-size-sm);
   font-weight: 650;
@@ -1021,13 +1025,7 @@ body {
   }
 
   .metric dt {
-    display: block;
     font-size: var(--rp-size-xs);
-  }
-
-  .metric-unit {
-    display: block;
-    margin-top: 1px;
   }
 
   .link-telemetry {
