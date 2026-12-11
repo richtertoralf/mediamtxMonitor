@@ -54,6 +54,9 @@ assert.match(rule(".fault-block"), /border: var\(--rp-line-w\) solid currentColo
 // System overview (#68): key/value pairs, the value right beside a narrow label;
 // at most four columns, the per-core row across the full width.
 assert.match(rule(".kv-grid"), /repeat\(auto-fill, minmax\(max\(260px, calc\(\(100% - 3 \* var\(--rp-s5\)\) \/ 4\)\), 1fr\)\)/);
+assert.match(rule(".kv-grid"), /gap: var\(--rp-s3\) var\(--rp-s5\)/);
+// One group per column, read top to bottom (#74); no default dl margin.
+assert.match(rule(".kv-group"), /display: grid;[\s\S]*align-content: start;[\s\S]*margin: 0;/);
 assert.match(rule(".kv"), /grid-template-columns: 11\.5em minmax\(0, 1fr\)/);
 assert.match(rule(".kv-wide"), /grid-column: 1 \/ -1/);
 assert.doesNotMatch(rule(".systeminfo dd"), /text-align: right/);

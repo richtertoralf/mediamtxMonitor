@@ -46,16 +46,24 @@ const {renderSystemInfo} = await import(
 // enthält das Schlüssel/Wert-Raster und Hinweise (#68).
 renderSystemInfo(null);
 assert.equal(container.children[0].children.length, 1);
-assert.equal(container.children[0].children[0].tagName, "dl");
+assert.equal(container.children[0].children[0].tagName, "div");
 assert.equal(container.children[0].children[0].className, "kv-grid");
 assert.doesNotMatch(source, /system-identity|data-age|info-column/);
 
+// Je Spalte eine Gruppe (#74): jede Gruppe ist eine eigene Beschreibungsliste mit Namen
+// für Screenreader; „Je Kern“ steht als volle Zeile am Ende.
+const groupsOf = grid => grid.children.map(group => {
+  assert.equal(group.tagName, "dl");
+  return group;
+});
 // Jedes Paar ist ein eigenes Element: Beschriftung und Wert direkt nebeneinander.
-const entries = grid => Object.fromEntries(grid.children.map(item => {
+const pairs = group => group.children.map(item => {
   assert.equal(item.tagName, "div");
+  assert.equal(item.className, "kv");
   assert.deepEqual(item.children.map(child => child.tagName), ["dt", "dd"]);
   return [item.children[0].textContent, item.children[1].textContent.replace(/\s/gu, " ")];
-}));
+});
+const entries = grid => Object.fromEntries(groupsOf(grid).flatMap(pairs));
 
 // CPU mit Bezugsbasis, Werten je Kern, getrennter Steal-Zeit, PSI und Hinweisen.
 renderSystemInfo({
@@ -71,23 +79,32 @@ renderSystemInfo({
 }, 3);
 const section = container.children[0];
 const grid = section.children[0];
-const values = entries(grid);
-assert.deepEqual(Object.keys(values), [
-  "CPU-Auslastung", "Steal / I/O-Wait", "CPU-Druck (PSI)", "Load Average", "RAM (genutzt)", "Swap",
-  "Festplatte", "Netzwerk RX", "Netzwerk TX", "Temperatur", "Vorschau-Transcoder", "Je Kern",
+const groups = groupsOf(grid);
+assert.deepEqual(groups.map(group => [group.className, group.attributes.role, group.attributes["aria-label"]]), [
+  ["kv-group", "group", "CPU"],
+  ["kv-group", "group", "Speicher"],
+  ["kv-group", "group", "Netzwerk"],
+  ["kv-group", "group", "Sonstiges"],
+  ["kv-group kv-wide", undefined, undefined],
 ]);
+assert.deepEqual(groups.map(group => pairs(group).map(([label]) => label)), [
+  ["CPU-Auslastung", "CPU-Druck (PSI)", "Steal / I/O-Wait", "Load Average"],
+  ["RAM (genutzt)", "Swap", "Festplatte"],
+  ["Netzwerk RX", "Netzwerk TX"],
+  ["Temperatur", "Vorschau-Transcoder"],
+  ["Je Kern"],
+]);
+const values = entries(grid);
 assert.equal(values["CPU-Auslastung"], "87.5 % von 4 vCPU");
 assert.equal(values["Je Kern"], "99 · 97 · 98 · 96 %");
 // The per-core values take a full row at the end and wrap between values only:
 // no-break space before each separator (#38, #68).
-const perCoreItem = grid.children.at(-1);
-assert.equal(perCoreItem.className, "kv kv-wide");
-assert.equal(perCoreItem.children[1].className, "per-core");
-assert.equal(perCoreItem.children[1].textContent, "99\u00a0· 97\u00a0· 98\u00a0· 96\u00a0%");
-assert.equal(grid.children[0].className, "kv");
+const perCoreValue = groups.at(-1).children[0].children[1];
+assert.equal(perCoreValue.className, "per-core");
+assert.equal(perCoreValue.textContent, "99 · 97 · 98 · 96 %");
 assert.equal(values["Steal / I/O-Wait"], "12.3 % / 0.4 %");
 assert.equal(values["CPU-Druck (PSI)"], "10s 31.2 % · 60s 18.0 %");
-assert.equal(grid.children[2].children[1].textContent, "10s\u00a031.2\u202f%\u00a0· 60s\u00a018.0\u202f%");
+assert.equal(groups[0].children[1].children[1].textContent, "10s 31.2 % · 60s 18.0 %");
 assert.equal(values["Vorschau-Transcoder"], "3");
 const hints = section.children.slice(1).map(child => child.textContent);
 assert.equal(hints.length, 3);
