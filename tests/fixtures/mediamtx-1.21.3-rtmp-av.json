@@ -1,0 +1,149 @@
+{
+ "/v3/info": {
+  "version": "v1.21.3",
+  "started": "2026-12-11T19:23:35.023836156Z"
+ },
+ "/v3/paths/list": {
+  "itemCount": 1,
+  "pageCount": 1,
+  "items": [
+   {
+    "name": "rtmp-av",
+    "confName": "all_others",
+    "ready": true,
+    "readyTime": "2026-12-11T19:31:38.66489467Z",
+    "available": true,
+    "availableTime": "2026-12-11T19:31:38.66489467Z",
+    "online": true,
+    "onlineTime": "2026-12-11T19:31:38.66492739Z",
+    "source": {
+     "type": "rtmpConn",
+     "id": "845c2b92-4933-4fb6-9a4f-4467c3ba90d3"
+    },
+    "tracks": [
+     "H264",
+     "MPEG-4 Audio"
+    ],
+    "tracks2": [
+     {
+      "codec": "H264",
+      "codecProps": {
+       "width": 640,
+       "height": 360,
+       "profile": "Baseline",
+       "level": "3"
+      }
+     },
+     {
+      "codec": "MPEG-4 Audio",
+      "codecProps": {
+       "sampleRate": 48000,
+       "channelCount": 1
+      }
+     }
+    ],
+    "readers": [
+     {
+      "type": "rtmpConn",
+      "id": "e71e0c31-fee1-44f5-be23-f91012c222c9"
+     }
+    ],
+    "inboundBytes": 1804486,
+    "outboundBytes": 1123295,
+    "inboundFramesInError": 0,
+    "bytesReceived": 1804486,
+    "bytesSent": 1123295
+   }
+  ]
+ },
+ "/v3/srt/conns/list": {
+  "itemCount": 0,
+  "pageCount": 0,
+  "items": []
+ },
+ "/v3/rtmp/conns/list": {
+  "itemCount": 2,
+  "pageCount": 1,
+  "items": [
+   {
+    "id": "845c2b92-4933-4fb6-9a4f-4467c3ba90d3",
+    "created": "2026-12-11T19:31:36.997362386Z",
+    "remoteAddr": "127.0.0.1:47684",
+    "state": "publish",
+    "path": "rtmp-av",
+    "query": "",
+    "user": "",
+    "expiresAt": null,
+    "userAgent": "FMLE/3.0 (compatible; Lavf60.16.100)",
+    "inboundBytes": 1792345,
+    "outboundBytes": 3467,
+    "outboundFramesDiscarded": 0,
+    "bytesReceived": 1792345,
+    "bytesSent": 3467
+   },
+   {
+    "id": "e71e0c31-fee1-44f5-be23-f91012c222c9",
+    "created": "2026-12-11T19:31:41.013454664Z",
+    "remoteAddr": "192.0.2.20:46938",
+    "state": "read",
+    "path": "rtmp-av",
+    "query": "",
+    "user": "",
+    "expiresAt": null,
+    "userAgent": "LNX 9,0,124,2",
+    "inboundBytes": 3442,
+    "outboundBytes": 926356,
+    "outboundFramesDiscarded": 0,
+    "bytesReceived": 3442,
+    "bytesSent": 926356
+   }
+  ]
+ },
+ "/v3/rtmps/conns/list": {
+  "_status": 404
+ },
+ "/v3/rtsp/conns/list": {
+  "itemCount": 0,
+  "pageCount": 0,
+  "items": []
+ },
+ "/v3/rtsp/sessions/list": {
+  "itemCount": 0,
+  "pageCount": 0,
+  "items": []
+ },
+ "/v3/rtsps/conns/list": {
+  "_status": 404
+ },
+ "/v3/rtsps/sessions/list": {
+  "_status": 404
+ },
+ "/v3/webrtc/sessions/list": {
+  "itemCount": 0,
+  "pageCount": 0,
+  "items": []
+ },
+ "/v3/hls/sessions/list": {
+  "itemCount": 0,
+  "pageCount": 0,
+  "items": []
+ },
+ "/v3/moq/sessions/list": {
+  "itemCount": 0,
+  "pageCount": 0,
+  "items": []
+ },
+ "/v3/hls/muxers/list": {
+  "itemCount": 0,
+  "pageCount": 0,
+  "items": []
+ },
+ "/v3/paths/readers/list?path=rtmp-av": {
+  "_status": 404
+ },
+ "/v3/paths/forward-dests/list?path=rtmp-av": {
+  "itemCount": 0,
+  "pageCount": 0,
+  "items": []
+ }
+}
