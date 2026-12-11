@@ -1,6 +1,6 @@
 # MediaMTX Monitor
 
-[![Version](https://img.shields.io/badge/version-0.9.3-blue)](VERSION)
+[![Version](https://img.shields.io/badge/version-0.9.4-blue)](VERSION)
 [![License](https://img.shields.io/github/license/richtertoralf/mediamtxMonitor)](LICENSE)
 [![MediaMTX](https://img.shields.io/badge/MediaMTX-%E2%89%A5%201.21.0-informational)](docs/MEDIAMTX_DATA.md)
 
