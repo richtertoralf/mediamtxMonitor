@@ -169,6 +169,33 @@ ffmpeg -re -f lavfi -i testsrc=size=1280x720:rate=25 \
 Danach muss `srt-test` in `/v3/paths/list` erscheinen. Bei einem externen
 Encoder müssen Zielport und MediaMTX-Stream-ID entsprechend gesetzt sein.
 
+## RTMP-Test
+
+Dieser lokale Test sendet Bild und Ton; er wird mit `Ctrl-C` beendet:
+
+```bash
+ffmpeg -re -f lavfi -i testsrc=size=1280x720:rate=25 \
+  -f lavfi -i sine=frequency=1000:sample_rate=48000 \
+  -c:v libx264 -tune zerolatency -c:a aac -f flv \
+  rtmp://127.0.0.1:1935/rtmp-test
+```
+
+Danach muss `rtmp-test` in `/v3/paths/list` erscheinen.
+
+Erscheint ein RTMP-Stream eines externen Encoders nicht oder nur kurz, obwohl
+der Encoder sendet, hat meist MediaMTX die Verbindung beendet; der Monitor
+zeigt, was MediaMTX meldet. Den Grund nennt das MediaMTX-Journal
+(`journalctl -u mediamtx`):
+
+- `received a packet for audio track 0, but track is not set up`: Der Encoder
+  kündigt seine Tonspur erst nach der kurzen Spurerkennung zu Beginn der
+  Verbindung an (bei MediaMTX 1.21 und 1.22 sind das 2 s). MediaMTX hat den
+  Stream nur mit Bild eingerichtet und trennt beim ersten Tonpaket. Abhilfe
+  liegt im Encoder: Ton von Anfang an senden oder ganz abschalten.
+- `closed: terminated` kurz nach einem neuen `is publishing to path`: Ein
+  weiterer Sender hat denselben Pfad übernommen. Pro Pfad darf nur ein
+  Encoder senden.
+
 ## Vorschaufehler
 
 Eine Vorschau startet nur, wenn auf der Streamkarte „Vorschau anzeigen“

@@ -106,6 +106,24 @@ Die Installationsmarke bleibt unverändert: Dateien, die ein Dev-Deployment neu
 hinzufügt, entfernt der Uninstaller erst nach dem nächsten Upgrade, vorher
 listet er sie als nicht eindeutig.
 
+## e2e-streams.sh
+
+Ende-zu-Ende-Prüfung mit echten FFmpeg-Sendern, ausschließlich in einer
+isolierten Testinstanz mit MediaMTX, Monitor und `ffmpeg`:
+
+```bash
+./devtools/e2e-streams.sh --test-instance
+```
+
+Das Skript veröffentlicht Testpfade per RTMP (Bild und Ton sowie nur Bild),
+SRT und RTSP (Bild und Ton), verbindet einen RTMP-Leser und vergleicht für
+jeden Pfad MediaMTX (`/v3/paths/get`) mit der Monitor-API (`/api/streams`):
+Verfügbarkeit, Quelltyp, Spuren und Leser. Danach beendet es den RTMP-Sender
+und verbindet ihn neu. Exit 0 nur, wenn beide Seiten jedes Mal
+übereinstimmen. Abweichende Adressen setzen `MEDIAMTX_API`, `MONITOR_API` und
+`READER_HOST`. Weil es Pfade in MediaMTX erzeugt, verlangt es
+`--test-instance` und gehört nicht auf eine Produktionsinstanz.
+
 ## Release
 
 Änderungen kommen über Pull Requests nach `main`; nicht jeder Merge erhöht die
@@ -114,7 +132,8 @@ Version. `mediamtx-monitor --upgrade` installiert den neuesten Stand von
 
 1. Auf einem Branch `VERSION` und das Versions-Badge der README erhöhen
    (`tests/test_readme_badges.py` prüft die Übereinstimmung), Pull Request
-   prüfen und mergen.
+   prüfen und mergen. Zur Prüfung gehört `e2e-streams.sh` in einer
+   Testinstanz.
 2. Den Merge-Commit auf `main` mit einem annotierten Tag `vX.Y.Z` markieren
    und den Tag pushen. Tags werden nicht verschoben.
 3. Ein GitHub Release zu diesem Tag mit den Änderungen seit dem letzten
