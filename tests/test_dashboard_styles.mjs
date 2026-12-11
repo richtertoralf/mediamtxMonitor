@@ -36,7 +36,8 @@ assert.match(rule(".stream-badge"), /display: inline-block;\n  max-width: calc\(
 
 // Connection heading (#89): the address moves below the protocol as a whole, the
 // protocol name never breaks inside; the ICE pair spans the metric grid.
-assert.match(rule(".connection-heading"), /display: flex;\n  flex-wrap: wrap;/);
+assert.match(rule(".connection-heading"), /display: flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  column-gap: 0\.3em;/);
+for (const selector of [".remote-address", ".forward-state"]) assert.doesNotMatch(rule(selector), /margin-left/);
 assert.match(rule(".metric-wide"), /grid-column: 1 \/ -1;/);
 
 // Values: monospace, base size, normal weight; they may wrap inside their cell.
