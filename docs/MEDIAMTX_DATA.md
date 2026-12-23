@@ -6,11 +6,12 @@ Control API liest und wie er sie je Protokoll auswertet und darstellt.
 ## Unterstützte Versionen
 
 Der Monitor unterstützt MediaMTX ab v1.21.0; Neuinstallationen erhalten
-v1.22.1. Grundlage ist die offizielle
-[Control-API-Definition für v1.22.1](https://github.com/bluenviron/mediamtx/blob/v1.22.1/api/openapi.yaml).
+v1.23.0. Grundlage ist die offizielle
+[Control-API-Definition für v1.23.0](https://github.com/bluenviron/mediamtx/blob/v1.23.0/api/openapi.yaml).
 Alle gelesenen Felder existieren seit v1.21.0, außer den unten genannten aus
 v1.21.3 und v1.22.0; fehlen sie, entfallen ihre Anzeigen oder der Monitor
-verfährt wie bei v1.21. Praktisch geprüft sind v1.21.0 und v1.22.1.
+verfährt wie bei v1.21. Praktisch geprüft sind v1.21.0, v1.22.1 und v1.23.0
+(v1.23.0 nach einem Upgrade von v1.22.1).
 
 Der Collector fragt `/v3/info` in jedem Erfassungszyklus ab. `version` und
 `started` sind die einzige Quelle für die Servermetadaten und werden
@@ -25,6 +26,20 @@ Daten der Monitor grundsätzlich verwendet, regelt
 klar definierte Ableitungen.
 
 ### Versionsabhängigkeiten
+
+Änderungen in MediaMTX v1.23.0 und ihr Umgang im Monitor:
+
+| Änderung | Umgang im Monitor |
+|---|---|
+| SRT: Überlauf des Zeitzählers einer Verbindung hält Streams nicht mehr an (Fehler in v1.21.4 bis v1.22.1) | Grund für v1.23.0 bei Neuinstallationen; [Fehlersuche](TROUBLESHOOTING.md#srt-stream-steht-etwa-alle-72-minuten) |
+| Zugangsdaten in `conf` der Forward-Ziele und in RTMP-URLs werden in API-Antworten verborgen | kein Einfluss: `conf` und URLs liest der Monitor nicht, Identität eines Ziels bleibt die native `id` |
+| `includeRecordings` für `/v3/paths/list`: zusätzlich Pfade, die nur Aufnahmen haben | nicht genutzt; ohne den Parameter bleibt die Liste wie bisher |
+| eingebettete Web-Oberfläche (`ui`, in der Vorgabe aus, `uiAddress` `:8050`) mit eigener Berechtigung `ui` | nicht genutzt; die Fresh-Installation schaltet sie nicht ein |
+| Cross-Origin-POSTs werden strenger geprüft | die Vorschau bettet die Wiedergabeseite von MediaMTX selbst ein, ihr Verbindungsaufbau bleibt damit beim selben Origin; `webrtcAllowOrigins` ist in der Vorgabe weiter `["*"]` |
+| `authHTTPExclude` und `authJWTExclude` veraltet, nicht mehr in der Vorgabedatei | nicht gelesen |
+| MoQ-Versionen: `moqt-16` entfällt, `moqt-23` neu | Version wird unverändert angezeigt |
+
+Keine dieser Änderungen betrifft ein vom Monitor gelesenes Feld.
 
 Änderungen in MediaMTX v1.22.0 und ihr Umgang im Monitor (v1.22.1 ändert die
 API nicht):

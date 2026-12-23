@@ -45,7 +45,7 @@ German.
 
 ## Supported MediaMTX versions and protocols
 
-MediaMTX **v1.21.0 or newer** is required; a fresh installation gets v1.22.1.
+MediaMTX **v1.21.0 or newer** is required; a fresh installation gets v1.23.0.
 The collector checks the running version through `/v3/info` and rejects older
 or unknown versions.
 
