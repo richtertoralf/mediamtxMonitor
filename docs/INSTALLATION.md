@@ -32,7 +32,7 @@ Die Laufzeit benötigt MediaMTX v1.21.0 oder neuer
 
 `sudo ./install.sh` wählt automatisch zwischen zwei Wegen:
 
-- **Fresh-Installation:** richtet MediaMTX (standardmäßig v1.22.1, abweichend
+- **Fresh-Installation:** richtet MediaMTX (standardmäßig v1.23.0, abweichend
   mit `--mediamtx-version VERSION`) zusammen mit Redis, FFmpeg, der Python-venv
   und den Monitor-Diensten ein. Der Installer erkennt die Architektur über
   `/etc/os-release`, `dpkg --print-architecture` und `uname -m`, lädt Binary
@@ -41,7 +41,9 @@ Die Laufzeit benötigt MediaMTX v1.21.0 oder neuer
   WebRTC und ergänzt ausschließlich die On-Demand-Vorschauregel
   ([Konfigurationsänderungen](#installation-aktualisierung-entfernen)). Ein
   vollständiger Fresh-Lauf ist auf Ubuntu Server 24.04 LTS (amd64) mit
-  MediaMTX v1.22.1 und v1.21.0 geprüft.
+  MediaMTX v1.22.1 und v1.21.0 geprüft. Für v1.23.0 sind das Release-Archiv,
+  seine Prüfsumme und der Konfigurationsschritt an der offiziellen
+  `mediamtx.yml` geprüft, ein vollständiger Lauf noch nicht.
 - **Wiederverwendung (Reuse):** Ist bereits eine vollständige
   MediaMTX-Installation vorhanden, prüft der Installer Binary, Unit und
   globale Konfiguration nur und verändert sie nicht. Control API, WebRTC und
@@ -164,6 +166,10 @@ MediaMTX und Monitor haben getrennte Versionen und getrennte Upgrade-Wege:
 `sudo mediamtx --upgrade` ist ein Kommando von MediaMTX selbst; der Monitor ist
 daran nicht beteiligt. `sudo mediamtx-monitor --upgrade` fasst ausschließlich
 die Monitor-Installation an.
+
+MediaMTX v1.21.4 bis v1.22.1 sollte aktualisiert werden, wenn Streams per SRT
+ankommen: Diese Versionen halten sie regelmäßig für Sekunden an
+([Fehlersuche](TROUBLESHOOTING.md#srt-stream-steht-etwa-alle-72-minuten)).
 
 `REVISION` neben `VERSION` beschreibt den installierten Quellstand: in der
 ersten Zeile den Commit, danach `branch=<name>` und bei lokalen Änderungen

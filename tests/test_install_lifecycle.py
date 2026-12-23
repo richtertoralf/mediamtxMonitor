@@ -17,21 +17,23 @@ class InstallLifecycleTests(unittest.TestCase):
 
     def test_default_install_is_valid_and_has_tested_version(self):
         self.assertIn('while [ "$#" -gt 0 ]; do', self.source)
-        self.assertIn('readonly DEFAULT_MEDIAMTX_VERSION="1.22.1"', self.source)
+        self.assertIn('readonly DEFAULT_MEDIAMTX_VERSION="1.23.0"', self.source)
         self.assertIn('readonly MINIMUM_MEDIAMTX_VERSION="1.21.0"', self.source)
         self.assertIn('MEDIAMTX_VERSION="$DEFAULT_MEDIAMTX_VERSION"', self.source)
         self.assertNotIn("--app-only", self.source)
 
     def test_fresh_configuration_step_handles_the_official_layout(self):
-        """Run the installer's config step offline on the v1.21.3/v1.22.1 key layout."""
+        """Run the installer's config step offline on the official key layout."""
         lines = self.source.splitlines()
         start = next(index for index, line in enumerate(lines)
                      if "konnte nicht sicher automatisch ergänzt werden" in line)
         end = next(index for index in range(start + 1, len(lines))
                    if lines[index] == "PY")
         script = "\n".join(lines[start + 1:end])
-        # Excerpt of the official mediamtx.yml (same keys in v1.21.3 and v1.22.1).
+        # Excerpt of the official mediamtx.yml: same keys in v1.21.3, v1.22.1 and
+        # v1.23.0; v1.23.0 adds the ui settings next to them.
         official = (
+            "ui: false\nuiAddress: :8050\n"
             "api: false\napiAddress: :9997\napiEncryption: false\n"
             "rtsp: true # RTSP server\nwebrtc: true\nwebrtcAddress: :8889\n"
             "webrtcEncryption: false\npaths:\n  # example:\n  all_others:\n"
@@ -48,6 +50,7 @@ class InstallLifecycleTests(unittest.TestCase):
             )
             result = output.read_text(encoding="utf-8")
         self.assertIn("api: true\n", result)
+        self.assertIn("ui: false\nuiAddress: :8050\n", result)
         self.assertIn('apiAddress: "127.0.0.1:9997"', result)
         self.assertRegex(result, r"rtsp: true #\s?RTSP server")
         self.assertEqual(result.count("__preview__"), 1)

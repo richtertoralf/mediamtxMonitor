@@ -172,6 +172,17 @@ ffmpeg -re -f lavfi -i testsrc=size=1280x720:rate=25 \
 Danach muss `srt-test` in `/v3/paths/list` erscheinen. Bei einem externen
 Encoder müssen Zielport und MediaMTX-Stream-ID entsprechend gesetzt sein.
 
+## SRT-Stream steht etwa alle 72 Minuten
+
+Steht ein per SRT empfangener Stream regelmäßig für mehrere Sekunden
+(beobachtet bis rund 30 s), obwohl weiter Daten ankommen, ist das ein Fehler
+in MediaMTX v1.21.4 bis v1.22.1: Der Zeitzähler einer SRT-Verbindung läuft
+alle 71,6 min über, danach hält MediaMTX Pakete zurück und gibt sie
+gesammelt weiter. MediaMTX v1.23.0 behebt ihn
+([Release v1.23.0](https://github.com/bluenviron/mediamtx/releases/tag/v1.23.0),
+„Fix periodic stalls for long-running SRT readers“). Abhilfe: MediaMTX
+aktualisieren ([Version und Upgrade](INSTALLATION.md#version-und-upgrade)).
+
 ## RTMP-Test
 
 Dieser lokale Test sendet Bild und Ton; er wird mit `Ctrl-C` beendet:

@@ -13,7 +13,7 @@ readonly SERVICE_GROUP="mediamtxmon"
 readonly MARKER="$INSTALL_DIR/.mediamtx-monitor-install"
 readonly PROGRAM_ITEMS=(bin static venv requirements.txt VERSION REVISION uninstall.sh)
 readonly MINIMUM_MEDIAMTX_VERSION="1.21.0"
-readonly DEFAULT_MEDIAMTX_VERSION="1.22.1"
+readonly DEFAULT_MEDIAMTX_VERSION="1.23.0"
 # Wartezeit, solange ein anderer Paketmanager (etwa unattended-upgrades kurz
 # nach dem Start) die apt-Sperren hält.
 readonly APT_LOCK_TIMEOUT=600
