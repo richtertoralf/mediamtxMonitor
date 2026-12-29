@@ -161,20 +161,50 @@ unverändert, zusätzliche Keys entstehen nicht. Pfadfehler stehen unter
 
 ### Redis-Vertrag für lesende Konsumenten
 
-Andere Anwendungen dürfen den Stream-Snapshot lesend aus Redis übernehmen,
-statt MediaMTX selbst abzufragen. Der Monitor kennt diese Anwendungen nicht.
-Vertragsversion 1 (Keys ohne Prefix):
+Andere Anwendungen dürfen den Stream-Snapshot und den Systemstand lesend aus
+Redis übernehmen, statt MediaMTX oder den Rechner selbst abzufragen. Der
+Monitor kennt diese Anwendungen nicht. Vertragsversion 1 (Keys ohne
+[Prefix](#key-schema)):
 
 | Key | Inhalt |
 |---|---|
-| `streams:latest` | Liste der normalisierten Pfade |
-| `streams:latest:meta` | Vertrag, Generation und Messzeiten dieses Stands |
+| `streams:latest` | Liste der normalisierten [Pfade](#pfade) |
+| `streams:latest:meta` | [Vertrag, Generation und Messzeiten](#meta-wert) dieses Stands |
 | `streams:latest:collected_at` | Schreibzeitpunkt (älterer Einzelwert) |
 | `streams:latest:preview_paths` | Zahl aktiver Vorschaupfade |
+| `system:latest` | [Systemstand](#systemstand) des Rechners, auf dem der Monitor läuft |
 
-Der Collector schreibt die vier Werte in einer Redis-Transaktion. Wer
-`streams:latest` und `streams:latest:meta` mit einem `MGET` liest, erhält einen
-kohärenten Stand.
+Alle Werte sind JSON ohne Ablaufzeit in Redis. Der Collector schreibt die vier
+Werte unter `streams:latest` in einer Redis-Transaktion. Wer `streams:latest`
+und `streams:latest:meta` mit einem `MGET` liest, erhält einen kohärenten
+Stand. Der Systemmonitor schreibt `system:latest` unabhängig davon in eigenem
+Takt.
+
+Zugesagt sind die in diesem Abschnitt genannten Felder mit Namen, Typ, Einheit
+und Bedeutung. Weitere Felder der Snapshots, etwa die Rohwerte unter `details`,
+gehören nicht zum Vertrag; wer eines braucht, schlägt es als Issue vor. Der
+Vertrag wächst nur um zusätzliche Felder und Keys, Konsumenten übergehen
+unbekannte. Eine inkompatible Änderung erhöht `contract_version`; die Version
+gilt für alle Keys des Vertrags. `tests/test_redis_contract.py` sichert ihn ab.
+
+#### Gültigkeit und fehlende Daten
+
+Zeiten sind Unix-Sekunden nach der Uhr des Monitor-Rechners. Jeder Stand nennt
+in `valid_until`, bis wann er gilt: Messzeit plus drei Erfassungsintervalle, in
+der Vorgabe 3 s für Pfade und Verbindungsdetails, 15 s für Forward-Ziele und
+30 s für den Systemstand. Die Intervalle sind einstellbar; maßgeblich ist
+deshalb `valid_until`, keine feste Frist. Eine fehlgeschlagene Erfassung
+überschreibt nichts; der alte Stand läuft ab.
+
+| Lage | Bedeutung |
+|---|---|
+| Key fehlt oder ist nicht lesbar | unbekannt: noch nichts erfasst oder Redis geleert |
+| andere `contract_version` als erwartet | nicht auswerten |
+| `valid_until` überschritten | veraltet: Collector oder Systemmonitor, Redis-Schreiben oder MediaMTX liefern nicht; die Werte sind der letzte bekannte Stand, kein aktueller |
+| Feld fehlt oder ist `null` | kein Messwert: unbekannt, nie `0` oder `false` |
+| Pfad fehlt in einer gültigen Liste | MediaMTX führt diesen Pfad nicht; ausgenommen sind Vorschaupfade und alles unter `collector.ignore_path_prefixes`, sie stehen nie in der Liste |
+
+#### Meta-Wert
 
 `streams:latest:meta`:
 
@@ -182,18 +212,64 @@ kohärenten Stand.
 |---|---|
 | `contract_version` | `1`; steigt bei einer inkompatiblen Änderung |
 | `node_id` | `node.id` aus der Konfiguration |
-| `generation` | neu bei jedem Collector-Start und jeder Neukonfiguration; kein Messzustand überdauert sie |
+| `generation` | neu bei jedem Collector-Start und jeder Neukonfiguration; der Übertragungsbeleg der Forward-Ziele beginnt dann neu, Raten und Zeitfenster einer weiter bestehenden Verbindung laufen weiter |
 | `sequence` | steigt mit jedem geschriebenen Stand einer Generation; Lücken möglich |
 | `collected_at` | Schreibzeitpunkt, gleich `streams:latest:collected_at` |
 | `valid_until` | Messzeit der Pfadliste plus drei Collector-Intervalle |
 | `mediamtx` | `version` und `started` aus `/v3/info` |
 | `sections.paths` | `status`, `measured_at`, `valid_until` der Pfadliste |
-| `sections.details` | dasselbe für Verbindungsdetails und HLS-Muxer; `incomplete` mit den Endpunkten unter `failed`, wenn eine Abfrage fehlschlug |
+| `sections.details` | dasselbe für Verbindungsdetails und HLS-Muxer; `incomplete` mit den Endpunkten unter `failed`, wenn eine Abfrage fehlschlug. Dann können Werte unter `source` fehlen, obwohl der Sender liefert |
 | `sections.forwards` | letzte Abfrage der Forward-Ziele, gültig drei Abfrageintervalle; `incomplete`, wenn ein Pfad fehlschlug oder noch nicht abgefragt ist |
 
-Zeiten sind Unix-Sekunden. Nach `valid_until` gilt ein Stand als veraltet:
-Collector, Redis-Schreiben oder MediaMTX liefern nicht. Eine fehlgeschlagene
-Pfadabfrage überschreibt nichts; der alte Stand läuft ab.
+#### Pfade
+
+`streams:latest` ist eine Liste mit einem Objekt je Pfad. Ein Punkt im
+Feldnamen steht für ein verschachteltes Objekt.
+
+| Feld | Typ, Einheit | Bedeutung | Ohne Wert |
+|---|---|---|---|
+| `name` | Text | Pfadname in MediaMTX, eindeutig in der Liste | immer vorhanden |
+| `available` | Wahrheitswert | der Pfad lässt sich lesen; mit `alwaysAvailable` in MediaMTX auch ohne Sender | fehlt, wenn MediaMTX es nicht meldet |
+| `online` | Wahrheitswert | der Pfad hat einen Sender oder eine konfigurierte Quelle, auch eine nicht erreichbare | wie `available` |
+| `onlineTime` | Text, RFC 3339 | seit wann der Sender liefert | fehlt, solange der Pfad nicht `online` ist |
+| `recording` | Wahrheitswert | in MediaMTX ist ein Recorder für den Pfad aktiv; kein Nachweis geschriebener Dateien | fehlt vor MediaMTX v1.22 |
+| `inboundBytes` | ganze Zahl, Byte | seit Beginn des Streams empfangen; ein neuer Stream beginnt bei 0 | immer vorhanden, ohne Stream `0` |
+| `source.type` | Text | Verbindungstyp nach MediaMTX, etwa `srtConn`, `rtmpConn`, `rtspSession`, `webRTCSession` oder `srtSource` | `null`: weder Sender noch konfigurierte Quelle |
+| `source.bitrate_mbps` | Zahl, Mbit/s | Eingangsrate; bei SRT der Wert von MediaMTX, sonst aus dem Bytezähler berechnet und über etwa 5 s geglättet | `null` bei der ersten Messung und nach einem Zählerrücksprung |
+| `source.transport_rtt_ms` | Zahl, ms | Transport-RTT der SRT-Verbindung | fehlt außer bei SRT |
+| `source.srt_health.rtt_ms` | Zahl, ms | derselbe Wert; `source.transport_rtt_ms` hat Vorrang | fehlt außer bei SRT und bei RTT 0 |
+| `source.srt_latency_ms` | Zahl, ms | für die Verbindung ausgehandelte SRT-Latenz (TSBPD), keine gemessene Verzögerung | fehlt außer bei SRT |
+| `source.window_metrics.events.10s`, `source.window_metrics.events.60s` | Objekt | [SRT-Ereignisse](#srt-ereignisse) der letzten 10 und 60 s | fehlt außer bei SRT und bis zur zweiten Messung einer Verbindung |
+| `forward_observation`, `forwardDestinations` | Objekt, Liste | [Forward-Ziele](#forward-ziele) und Stand ihrer Abfrage | immer vorhanden |
+
+Ein Sender liefert, wenn `available` und `online` beide `true` sind. Eines
+allein genügt nicht: Für eine konfigurierte Quelle ohne Verbindung (Typen auf
+`Source`) meldet MediaMTX `online` `true` und `available` `false`, mit
+`alwaysAvailable` ohne Sender umgekehrt. Nur solange beide `true` sind, gelten
+`onlineTime` und die Werte unter `source`. Sonst kann `onlineTime` die Nullzeit
+`0001-01-01T00:00:00Z` und `source.bitrate_mbps` `null` oder `0` sein, ohne
+dass etwas gemessen wurde.
+
+#### SRT-Ereignisse
+
+Je Fenster stehen die Zunahmen der SRT-Zähler von MediaMTX als Zahl der Pakete.
+`0` ist gemessen: im Fenster kam nichts hinzu.
+
+| Zähler | Pakete, die der Empfänger |
+|---|---|
+| `drop_packets` | verworfen und nicht an MediaMTX weitergegeben hat |
+| `belated_packets` | zu spät erhalten und deshalb ignoriert hat |
+| `undecrypt_packets` | nicht entschlüsseln konnte |
+| `loss_packets` | als fehlend erkannt hat, verloren oder in falscher Reihenfolge |
+| `retrans_packets` | als Wiederholung erhalten hat |
+
+Eine neue Verbindung beginnt ohne Fenster. Eine Stufe steht nicht im Snapshot.
+Wer Latenzreserve oder Ereignisse in Stufen einteilt, verwendet die Regeln
+unter [SRT-Bewertung](MEDIAMTX_DATA.md#srt-bewertung), damit Monitor und
+Konsument dieselbe Stufe nennen. Was ein Konsument davon anzeigt, entscheidet
+er selbst.
+
+#### Forward-Ziele
 
 Je Pfad steht `forward_observation`:
 
@@ -203,7 +279,16 @@ Je Pfad steht `forward_observation`:
 | `error` | Abfrage fehlgeschlagen; Liste leer, Inhalt unbekannt |
 | `pending` | Pfad nach der letzten Abfrage aufgetaucht; Inhalt unbekannt |
 
-Je Forward-Ziel steht `transmission`, der bewertete Übertragungsbeleg:
+`forwardDestinations` enthält je Ziel, nie mit Adresse oder Zugangsdaten:
+
+| Feld | Bedeutung |
+|---|---|
+| `id` | native Kennung in MediaMTX; bleibt, solange das Ziel unverändert konfiguriert ist (ab MediaMTX v1.21.3) |
+| `type` | Protokoll nach MediaMTX, etwa `srt` oder `rtmp` |
+| `state` | Zustand nach MediaMTX: `idle`, `forwarding` oder `error` |
+| `transmission` | bewerteter Übertragungsbeleg |
+
+`transmission`:
 
 | Feld | Bedeutung |
 |---|---|
@@ -221,8 +306,32 @@ vorigen und dieser Abfrage. Der Bewertungszustand liegt im Speicher des
 Collectors (`bin/forward_transmission.py`) und beginnt mit jeder Generation
 neu.
 
-Der Vertrag wächst nur um zusätzliche Felder. Eine inkompatible Änderung
-erhöht `contract_version`. `tests/test_redis_contract.py` sichert ihn ab.
+#### Systemstand
+
+`system:latest` beschreibt den Rechner des Monitors, nicht einen entfernten
+MediaMTX-Rechner. Der erste Stand entsteht ein Erfassungsintervall nach dem
+Start des Systemmonitors.
+
+| Feld | Typ, Einheit | Bedeutung |
+|---|---|---|
+| `timestamp` | Unix-Sekunden | Messzeit |
+| `valid_until` | Unix-Sekunden | `timestamp` plus drei `system_monitor.interval_seconds`; fehlt bis Monitor v0.9.5, der Stand gilt dann als unbekannt |
+| `cpu.logical_cores` | ganze Zahl | logische Kerne |
+| `cpu.busy_percent` | Zahl, % aller Kerne | belegte Zeit seit der vorigen Erfassung: alles außer Idle und I/O-Wait, Steal eingeschlossen |
+| `cpu.steal_percent` | Zahl, % aller Kerne | Zeit, die der Host der VM nicht gab; `0` auch auf Systemen, die sie nicht melden |
+| `cpu.iowait_percent` | Zahl, % aller Kerne | Warten auf Ein-/Ausgabe, nicht in `cpu.busy_percent` enthalten |
+| `cpu.hints` | Liste | zutreffende [CPU-Hinweise](TROUBLESHOOTING.md#cpu-anzeige-und-hinweise): `saturation`, `steal`, `pressure`; leer heißt: keiner |
+| `memory.total`, `memory.available` | ganze Zahl, Byte | Arbeitsspeicher gesamt und ohne Auslagern verfügbar |
+| `memory.percent` | Zahl, % | nicht verfügbarer Anteil von `memory.total` |
+| `net_mbit_rx`, `net_mbit_tx` | Zahl, Mbit/s | Empfang und Versand seit der vorigen Erfassung; `null` beim ersten Stand nach dem Start und wenn die Zählersumme sinkt, etwa weil eine Schnittstelle wegfällt |
+
+Die Netzrate summiert alle Schnittstellen außer Loopback, Docker, Bridges,
+`veth` und `tun`. Verkehr durch ein VPN mit anderem Schnittstellennamen, etwa
+WireGuard `wg0`, zählt deshalb zusätzlich zur Schnittstelle, die ihn trägt.
+
+Eine Bewertung gibt es nur für die CPU (`cpu.hints`, Erklärungen, keine
+Alarme). Für Speicher und Netz legt der Monitor keine Schwellen fest;
+Konsumenten zeigen diese Werte ohne Wertung.
 
 ## HTTP-API
 
@@ -241,7 +350,7 @@ andere lesende Anwendungen:
 | `mediamtx_version` | in jedem Collector-Zyklus über `/v3/info` beobachtete MediaMTX-Version, unabhängig von der Streamliste; ohne Beobachtung `null` |
 | `mediamtx_started` | über `/v3/info` beobachteter Startzeitpunkt; ändert sich bei einem MediaMTX-Neustart |
 | `preview_path_count` | Zahl aktiver `__preview__`-Pfade |
-| `systeminfo` | aktueller System-Snapshot; leeres Objekt, wenn keiner lesbar ist |
+| `systeminfo` | aktueller System-Snapshot (wie `system:latest`); leeres Objekt, wenn keiner lesbar ist |
 
 Die API liest nur über den zentralen Store, fragt die Control API nicht für
 Streamdaten ab und normalisiert nicht erneut. An das Frontend gibt sie die
