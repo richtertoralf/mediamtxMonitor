@@ -167,8 +167,9 @@ listed. MediaMTX and Redis always stay, with their data. Details:
 - **HTTP API:** `GET /api/streams` returns the current snapshot, its age, the
   MediaMTX version and host metrics
   ([fields](docs/ARCHITECTURE.md#http-api)).
-- **Redis contract v1:** a coherent, versioned snapshot with measurement
-  times, validity and a transmission check per forward destination
+- **Redis contract v1:** a coherent, versioned stream snapshot and the host
+  metrics, with units, measurement times, validity and a transmission check
+  per forward destination
   ([contract](docs/ARCHITECTURE.md#redis-vertrag-für-lesende-konsumenten)).
 
 Both are read-only and change only in a compatible way.

@@ -24,6 +24,7 @@ try:
     from .config_check import require_valid_config
     from .monitoring_config import (
         DEFAULT_CONFIG_PATH,
+        VALIDITY_INTERVALS,
         load_monitoring_config,
         resolve_monitoring_config,
     )
@@ -32,6 +33,7 @@ except ImportError:
     from config_check import require_valid_config
     from monitoring_config import (
         DEFAULT_CONFIG_PATH,
+        VALIDITY_INTERVALS,
         load_monitoring_config,
         resolve_monitoring_config,
     )
@@ -241,7 +243,9 @@ def calculate_network_bitrate(current_net_io, current_time):
         "timestamp": current_time
     }
 
-    if delta_time <= 0:
+    # The sum shrinks when an interface disappears or its counters restart;
+    # that is no measurement, not a negative rate.
+    if delta_time <= 0 or delta_recv < 0 or delta_sent < 0:
         return {
             "net_mbit_rx": None,
             "net_mbit_tx": None
@@ -265,6 +269,7 @@ def collect_and_store():
             "host": socket.gethostname(),
             "server_ips": get_server_ips(),
             "timestamp": now,
+            "valid_until": now + VALIDITY_INTERVALS * INTERVAL_SECONDS,
             "cpu_percent": psutil.cpu_percent(interval=1),
             "cpu": get_cpu_breakdown(),
             "memory": psutil.virtual_memory()._asdict(),

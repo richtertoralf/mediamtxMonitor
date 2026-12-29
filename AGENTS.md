@@ -66,6 +66,25 @@ MediaMTX Monitor is a lean, strictly read-only monitoring tool for one
   need backward-compatible defaults.
 - Credentials, stream keys and target URLs never reach Redis, the API or logs.
 
+## Versioning
+
+The highest level that applies to the changes since the last release decides;
+when in doubt, the higher one.
+
+- **Patch** `x.y.Z`: fixes and internal changes only. The monitor does what
+  its documentation already says.
+- **Minor** `x.Y.0`: something is added or behaves differently: a feature,
+  setting, data field, interface, operating step or default. Existing
+  configuration, data and interfaces keep working.
+- **Major** `X.0.0`: something existing no longer works as before: reinstall,
+  manual migration, or an interface that other software reads is removed or
+  changes its meaning. Before 1.0.0 such a change raises the middle number;
+  1.0.0 only on explicit request.
+
+The release pull request names the level and the reason. The first sentence of
+the release notes says what the upgrade requires. Published version numbers
+stay as they are. `contract_version` counts on its own.
+
 ## Tests and verification
 
 - Run `./devtools/verify.sh` and follow the workflow in `devtools/README.md`.

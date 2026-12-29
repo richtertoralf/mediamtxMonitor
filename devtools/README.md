@@ -132,8 +132,9 @@ Version. `mediamtx-monitor --upgrade` installiert den neuesten Stand von
 
 1. Auf einem Branch `VERSION` und das Versions-Badge der README erhöhen
    (`tests/test_readme_badges.py` prüft die Übereinstimmung), Pull Request
-   prüfen und mergen. Zur Prüfung gehört `e2e-streams.sh` in einer
-   Testinstanz.
+   prüfen und mergen. Die Stufe bestimmt die Versionsregel in
+   [AGENTS.md](../AGENTS.md#versioning). Zur Prüfung gehört `e2e-streams.sh`
+   in einer Testinstanz.
 2. Den Merge-Commit auf `main` mit einem annotierten Tag `vX.Y.Z` markieren
    und den Tag pushen. Tags werden nicht verschoben.
 3. Ein GitHub Release zu diesem Tag mit den Änderungen seit dem letzten

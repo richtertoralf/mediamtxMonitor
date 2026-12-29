@@ -25,6 +25,9 @@ DEFAULT_CONFIG_PATH = Path(
     "/opt/mediamtx-monitoring-backend/config/collector.yaml"
 )
 
+# A stored measurement stays valid for this many of its refresh intervals.
+VALIDITY_INTERVALS = 3
+
 MONITORING_DEFAULTS: Dict[str, Any] = {
     "api_base_url": "http://localhost:9997",
 }

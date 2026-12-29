@@ -63,6 +63,7 @@ try:
     from .config_check import require_valid_config
     from .monitoring_config import (
         DEFAULT_CONFIG_PATH,
+        VALIDITY_INTERVALS,
         load_monitoring_config,
         resolve_monitoring_config,
     )
@@ -128,6 +129,7 @@ except ImportError:
     from config_check import require_valid_config
     from monitoring_config import (
         DEFAULT_CONFIG_PATH,
+        VALIDITY_INTERVALS,
         load_monitoring_config,
         resolve_monitoring_config,
     )
@@ -187,8 +189,6 @@ mediamtx_client = None
 
 # Version of the snapshot and meta contract for Redis consumers.
 CONTRACT_VERSION = 1
-# A measured section stays valid for this many of its refresh intervals.
-VALIDITY_INTERVALS = 3
 FORWARD_LIST_ENDPOINT = "/v3/paths/forward-dests/list"
 # Since MediaMTX v1.22 the path list carries counts and the readers have a
 # paginated endpoint of their own; the embedded array stays for compatibility.
@@ -200,7 +200,8 @@ class PollCache:
     """Small in-process cache for data that does not belong in the 1 Hz path."""
 
     # A new generation starts with every collector start or reconfiguration;
-    # no measurement state crosses it.
+    # no transmission evidence crosses it. Counter state and short history
+    # live in Redis and continue.
     generation: str = field(default_factory=lambda: uuid.uuid4().hex)
     sequence: int = 0
     next_forward_refresh: float = 0.0

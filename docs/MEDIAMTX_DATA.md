@@ -249,13 +249,37 @@ wird `msReceiveTsbPdDelay` als `srt_latency_ms` übernommen, für einen Reader
 RTT-Ersatzmetrik, und fehlende Metriken werden weder durch ICMP noch durch
 RTCP- oder libsrt-Abfragen an Endgeräten ersetzt.
 
-Das Dashboard stellt für SRT das Verhältnis von Transport-RTT zur
-SRT-/TSBPD-Latenz dar: `RTT / SRT-Latenz × 100`, im Tooltip zusätzlich der
-Multiplikator `SRT-Latenz / RTT`. Die Farbe bewertet nur die Dimensionierung
-dieser Latenzreserve: ab `4 × RTT` grün, ab `3 × RTT` gelb, darunter rot. Sie
-ist keine Aussage über die allgemeine Verbindungs- oder Streamgesundheit;
-Loss, Drop, Belated, Retransmissions sowie RTT-Trend und -Volatilität bleiben
-getrennte Messwerte.
+### SRT-Bewertung
+
+Der Snapshot enthält Messwerte, keine Stufen. Das Dashboard bewertet zwei
+Dinge getrennt; die Regeln gelten auch für andere Anwendungen, die Werte aus
+dem [Redis-Vertrag](ARCHITECTURE.md#redis-vertrag-für-lesende-konsumenten) in
+Stufen einteilen.
+
+**Latenzreserve:** Verhältnis der SRT-/TSBPD-Latenz zur Transport-RTT
+(`srt_latency_ms / transport_rtt_ms`). Das Dashboard zeigt es als
+`RTT / SRT-Latenz × 100`, im Tooltip zusätzlich als Multiplikator.
+
+| Reserve | Stufe |
+|---|---|
+| ab `4 × RTT`, auch bei RTT 0 | unauffällig (grün) |
+| ab `3 × RTT` | Warnung (gelb) |
+| darunter | kritisch (rot) |
+
+Die Stufe bewertet nur die Dimensionierung dieser Latenzreserve. Sie ist keine
+Aussage über die allgemeine Verbindungs- oder Streamgesundheit; Loss, Drop,
+Belated, Retransmissions sowie RTT-Trend und -Volatilität bleiben getrennte
+Messwerte.
+
+**SRT-Ereignisse („SRT Impact“):** Die erste zutreffende Zeile zählt.
+
+| Ereignisse im Fenster | Stufe |
+|---|---|
+| in 10 s Drop, Belated oder Undecrypt; bei OUT Send Drop oder Frame Discard | `CRIT` |
+| in 10 s Loss oder Retransmissions | `WARN` |
+| nur in 60 s irgendein Ereignis | `RECENT` |
+| alle Werte in 10 s und 60 s gemessen und 0 | `OK` |
+| Werte fehlen | `—`, unbekannt |
 
 ## RTMP und RTMPS
 
