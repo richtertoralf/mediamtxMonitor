@@ -233,7 +233,7 @@ Feldnamen steht für ein verschachteltes Objekt.
 | `online` | Wahrheitswert | der Pfad hat einen Sender oder eine konfigurierte Quelle, auch eine nicht erreichbare | wie `available` |
 | `onlineTime` | Text, RFC 3339 | seit wann der Sender liefert | fehlt, solange der Pfad nicht `online` ist |
 | `recording` | Wahrheitswert | in MediaMTX ist ein Recorder für den Pfad aktiv; kein Nachweis geschriebener Dateien | fehlt vor MediaMTX v1.22 |
-| `inboundBytes` | ganze Zahl, Byte | seit Beginn des Streams empfangen; ein neuer Stream beginnt bei 0 | immer vorhanden, ohne Stream `0` |
+| `inboundBytes` | ganze Zahl, Byte | seit Beginn des Streams empfangen; ein neuer Stream beginnt bei 0. Mit `alwaysAvailable` zählt das Ersatzsignal mit, und der Zähler läuft über einen Senderwechsel weiter | immer vorhanden, ohne Stream `0` |
 | `source.type` | Text | Verbindungstyp nach MediaMTX, etwa `srtConn`, `rtmpConn`, `rtspSession`, `webRTCSession` oder `srtSource` | `null`: weder Sender noch konfigurierte Quelle |
 | `source.bitrate_mbps` | Zahl, Mbit/s | Eingangsrate; bei SRT der Wert von MediaMTX, sonst aus dem Bytezähler berechnet und über etwa 5 s geglättet | `null` bei der ersten Messung und nach einem Zählerrücksprung |
 | `source.transport_rtt_ms` | Zahl, ms | Transport-RTT der SRT-Verbindung | fehlt außer bei SRT |
@@ -246,9 +246,9 @@ Ein Sender liefert, wenn `available` und `online` beide `true` sind. Eines
 allein genügt nicht: Für eine konfigurierte Quelle ohne Verbindung (Typen auf
 `Source`) meldet MediaMTX `online` `true` und `available` `false`, mit
 `alwaysAvailable` ohne Sender umgekehrt. Nur solange beide `true` sind, gelten
-`onlineTime` und die Werte unter `source`. Sonst kann `onlineTime` die Nullzeit
-`0001-01-01T00:00:00Z` und `source.bitrate_mbps` `null` oder `0` sein, ohne
-dass etwas gemessen wurde.
+`onlineTime` und die Werte unter `source`. Sonst sind sie kein Messwert eines
+Senders: `onlineTime` kann die Nullzeit `0001-01-01T00:00:00Z` sein,
+`source.bitrate_mbps` `null`, `0` oder die Rate des Ersatzsignals.
 
 #### SRT-Ereignisse
 
