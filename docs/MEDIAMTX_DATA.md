@@ -10,8 +10,8 @@ v1.23.0. Grundlage ist die offizielle
 [Control-API-Definition für v1.23.0](https://github.com/bluenviron/mediamtx/blob/v1.23.0/api/openapi.yaml).
 Alle gelesenen Felder existieren seit v1.21.0, außer den unten genannten aus
 v1.21.3 und v1.22.0; fehlen sie, entfallen ihre Anzeigen oder der Monitor
-verfährt wie bei v1.21. Praktisch geprüft sind v1.21.0, v1.22.1 und v1.23.0
-(v1.23.0 nach einem Upgrade von v1.22.1).
+verfährt wie bei v1.21. Praktisch geprüft sind v1.21.0, v1.21.3, v1.22.1
+und v1.23.0.
 
 Der Collector fragt `/v3/info` in jedem Erfassungszyklus ab. `version` und
 `started` sind die einzige Quelle für die Servermetadaten und werden
