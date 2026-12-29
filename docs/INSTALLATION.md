@@ -41,9 +41,7 @@ Die Laufzeit benötigt MediaMTX v1.21.0 oder neuer
   WebRTC und ergänzt ausschließlich die On-Demand-Vorschauregel
   ([Konfigurationsänderungen](#installation-aktualisierung-entfernen)). Ein
   vollständiger Fresh-Lauf ist auf Ubuntu Server 24.04 LTS (amd64) mit
-  MediaMTX v1.22.1 und v1.21.0 geprüft. Für v1.23.0 sind das Release-Archiv,
-  seine Prüfsumme und der Konfigurationsschritt an der offiziellen
-  `mediamtx.yml` geprüft, ein vollständiger Lauf noch nicht.
+  MediaMTX v1.23.0, v1.22.1 und v1.21.0 geprüft.
 - **Wiederverwendung (Reuse):** Ist bereits eine vollständige
   MediaMTX-Installation vorhanden, prüft der Installer Binary, Unit und
   globale Konfiguration nur und verändert sie nicht. Control API, WebRTC und
