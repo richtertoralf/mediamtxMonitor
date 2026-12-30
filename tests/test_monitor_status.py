@@ -7,9 +7,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from bin.mediamtx_client import MediaMTXRequestError
-from bin.monitor_status import Probes, build_status, dashboard_urls, read_version
+from bin.monitor_status import (
+    PreviewFacts, Probes, build_status, dashboard_urls, preview_facts, read_version,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,7 +39,7 @@ class ReadOnlyRedis:
 
 
 def probes(redis=None, services=None, reachable=True, mediamtx="v1.21.3", addresses=("192.0.2.10",),
-           exit_status=None):
+           exit_status=None, preview=PreviewFacts("8889", False, "UDP 8189")):
     def version(_url):
         if isinstance(mediamtx, Exception):
             raise mediamtx
@@ -53,6 +56,7 @@ def probes(redis=None, services=None, reachable=True, mediamtx="v1.21.3", addres
         addresses=lambda: list(addresses),
         http_reachable=lambda url: reachable,
         mediamtx_version=version,
+        preview_facts=lambda url: preview,
         redis_client=client,
         hostname=lambda: "monitor-01",
         version=lambda: "0.8.7",
@@ -101,6 +105,50 @@ class StatusTests(unittest.TestCase):
         self.assertIn("System:   vor 4.0 s (aktuell)", text)
         self.assertIn("Ergebnis: OK", text)
         self.assertTrue(set(redis.calls) <= {"ping", "get"})
+
+    def test_preview_names_the_address_browsers_use(self):
+        text, hints = self.status(redis=fresh_redis())
+        self.assertIn(
+            "Vorschau      Host des Dashboards im Browser, TCP 8889 (http), Bild über UDP 8189", text)
+        self.assertEqual(hints, [])
+
+        text, hints = self.status(
+            self.config("webrtc_base_url: https://media.example:9443\n"), redis=fresh_redis())
+        self.assertIn(
+            "Vorschau      https://media.example:9443  (eingestellt), Bild über UDP 8189", text)
+        self.assertEqual(hints, [])
+
+    def test_missing_preview_requirement_is_a_note_not_an_error(self):
+        report = self.report(
+            redis=fresh_redis(), preview=PreviewFacts("8889", problem="Vorschauregel fehlt."))
+        self.assertIn("Vorschau      nicht bereit (siehe Hinweis)", report.lines)
+        self.assertEqual(report.hints, ["Vorschau: Vorschauregel fehlt."])
+        # The upgrade relies on exit code 0; a missing preview must not undo it.
+        self.assertEqual(report.exit_code, 0)
+
+    def test_preview_facts_carry_no_credentials(self):
+        rule = {"name": "~^__preview__/(.+)$", "runOnDemand": "ffmpeg ..."}
+        settings = {
+            "webrtc": True, "webrtcAddress": ":8889", "webrtcEncryption": False,
+            "webrtcLocalUDPAddress": ":8189", "webrtcLocalTCPAddress": ":8190",
+            "authInternalUsers": [{"user": "camera", "pass": "geheim"}],
+        }
+        answers = {
+            "/v3/config/global/get": settings,
+            "/v3/config/paths/list?page=0": {"pageCount": 1, "items": [rule]},
+        }
+        with mock.patch(
+            "bin.check_reuse_config.read_config", lambda _base, endpoint: answers[endpoint]
+        ):
+            facts = preview_facts("http://127.0.0.1:9997")
+            self.assertEqual(facts, PreviewFacts("8889", False, "UDP 8189 und TCP 8190"))
+            answers["/v3/config/paths/list?page=0"]["items"] = []
+            self.assertIn("__preview__", preview_facts("http://127.0.0.1:9997").problem)
+            settings["webrtc"] = False
+            facts = preview_facts("http://127.0.0.1:9997")
+        self.assertIn("WebRTC", facts.problem)
+        self.assertNotIn("geheim", repr(facts))
+        self.assertNotIn("camera", repr(facts))
 
     def test_loopback_listener_offers_no_network_url(self):
         text, _ = self.status(

@@ -11,6 +11,7 @@ import {connectionTotal} from "./connection-metrics.js";
 import {escapeHtml, firstAvailable, formatBytes, formatClock, formatConnectionAge, formatRelativeTime, formatUntil} from "./format-utils.js";
 import {metric, renderConnectionHeading, renderMetrics} from "./metric-grid.js";
 import {renderMedia} from "./media-tracks.js";
+import {updatePreview} from "./preview.js";
 import {renderHlsMuxer, renderNonSrtMetrics, renderPathMetrics} from "./protocol-metrics.js";
 import {renderSrtMetrics} from "./srt-metrics.js";
 import {connectionTelemetryKey} from "./telemetry-store.js";
@@ -120,56 +121,6 @@ export function renderStreamLeft(stream) {
       ${connectionNotes(source)}
     </section>
   `;
-}
-
-function buildPreviewIframeSrc(streamName, webrtcBaseUrl) {
-  const encodedPath = String(streamName || "")
-    .split("/")
-    .map(segment => encodeURIComponent(segment))
-    .join("/");
-  let base;
-  try {
-    base = new URL(webrtcBaseUrl);
-    if (!["http:", "https:"].includes(base.protocol) || base.username || base.password
-        || base.search || base.hash) return null;
-  } catch {
-    return null;
-  }
-  return `${base.href.replace(/\/$/, "")}/__preview__/${encodedPath}?controls=false&muted=true&autoplay=true&playsInline=true`;
-}
-
-/**
- * Apply the wanted preview source without restarting an unchanged session.
- *
- * Re-assigning an unchanged `src` reloads the iframe and therefore rebuilds the
- * WebRTC session, so the attribute is only written on an actual change.
- * Removing `src` closes this browser's WebRTC reader; MediaMTX stops the shared
- * transcoder itself once no reader is left (`runOnDemandCloseAfter`).
- */
-function updatePreview(card) {
-  const preview = card?.querySelector(".preview-frame");
-  if (!preview) return;
-  const {stream, webrtcBaseUrl, lostSince} = card.previewContext || {};
-  const wanted = card.querySelector(".preview-toggle")?.checked === true;
-  const lost = lostSince != null && !isStreamActive(stream);
-  const missing = lost || stream?.available === false;
-  preview.setAttribute("title", `Preview: ${stream?.name || ""}`);
-  // A pause sign instead of an empty or frozen frame; the preview restarts by
-  // itself when the stream returns, because the ticked box stays on the card.
-  const paused = card.querySelector(".preview-paused");
-  if (paused) {
-    paused.hidden = !(wanted && missing);
-    paused.textContent = lost ? `Kein Stream seit ${formatClock(lostSince)}` : "Kein Stream";
-  }
-  const wantedSrc = !wanted || missing
-    ? null
-    : buildPreviewIframeSrc(stream?.name, webrtcBaseUrl);
-  const currentSrc = preview.getAttribute("src");
-  if (!wantedSrc) {
-    if (currentSrc !== null) preview.removeAttribute("src");
-    return;
-  }
-  if (currentSrc !== wantedSrc) preview.setAttribute("src", wantedSrc);
 }
 
 function renderForwardMetrics(destination) {
@@ -345,6 +296,7 @@ function renderCenterContent(stream) {
       referrerpolicy="no-referrer">
     </iframe>
     <div class="preview-paused" hidden></div>
+    <div class="preview-fault" role="status" hidden></div>
     <div class="media-summary">${renderMedia(stream)}</div>
   `;
 }
@@ -365,8 +317,17 @@ function renderRightContent(stream) {
   `;
 }
 
+/** Collect what the preview needs; `lostSince` counts only for a stopped stream. */
+function previewContext(stream, webrtcBaseUrl, lostSince, previewConfigured) {
+  return {
+    stream, webrtcBaseUrl, previewConfigured,
+    lostSince: isStreamActive(stream) ? null : lostSince,
+  };
+}
+
 /** Render a complete stream card with a fixed semantic three-part flow. */
-export function renderStreamCard(stream, webrtcBaseUrl = "", {lostSince = null} = {}) {
+export function renderStreamCard(stream, webrtcBaseUrl = "",
+                                 {lostSince = null, previewConfigured = true} = {}) {
   const card = document.createElement("article");
   card.className = "stream-card";
   card.innerHTML = `
@@ -382,7 +343,7 @@ export function renderStreamCard(stream, webrtcBaseUrl = "", {lostSince = null} 
     </div>
   `;
 
-  card.previewContext = {stream, webrtcBaseUrl, lostSince};
+  card.previewContext = previewContext(stream, webrtcBaseUrl, lostSince, previewConfigured);
   card.querySelector(".preview-toggle")
     ?.addEventListener("change", () => updatePreview(card));
   updatePreview(card);
@@ -390,7 +351,8 @@ export function renderStreamCard(stream, webrtcBaseUrl = "", {lostSince = null} 
 }
 
 /** Update changing metrics while preserving the existing preview iframe. */
-export function updateStreamCard(card, stream, webrtcBaseUrl = "", {lostSince = null} = {}) {
+export function updateStreamCard(card, stream, webrtcBaseUrl = "",
+                                 {lostSince = null, previewConfigured = true} = {}) {
   const header = card.querySelector(".stream-header");
   const left = card.querySelector(".stream-left");
   const media = card.querySelector(".media-summary");
@@ -400,6 +362,6 @@ export function updateStreamCard(card, stream, webrtcBaseUrl = "", {lostSince = 
   if (left) left.outerHTML = renderStreamLeft(stream);
   if (media) media.innerHTML = renderMedia(stream);
   if (right) right.innerHTML = renderRightContent(stream);
-  card.previewContext = {stream, webrtcBaseUrl, lostSince};
+  card.previewContext = previewContext(stream, webrtcBaseUrl, lostSince, previewConfigured);
   updatePreview(card);
 }

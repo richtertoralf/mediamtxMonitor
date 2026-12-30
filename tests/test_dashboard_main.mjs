@@ -88,7 +88,8 @@ globalThis.window = {location: {hostname: "monitor.example"}};
 const scheduled = [];
 globalThis.setTimeout = callback => scheduled.push(callback);
 const responses = [];
-globalThis.fetch = async () => {
+globalThis.fetch = async url => {
+  if (String(url).includes("/__preview__/")) return {status: 200}; // Adressprüfung der Vorschau
   const next = responses.shift();
   if (next instanceof Error) throw next;
   return next;
@@ -221,6 +222,15 @@ assert.equal(cardOf("cam/b"), cardB);
 assert.match(headerOf("cam/b"), /<\/span>AKTIV/);
 assert.equal(cardB.querySelector(".preview-frame").getAttribute("src"),
   "http://monitor.example:8889/__preview__/cam/b?controls=false&muted=true&autoplay=true&playsInline=true");
+
+// Ohne eingestellte Adresse gilt der Host des Dashboards, nicht der des Servers (#107).
+for (const [configured, host] of [[false, "monitor.example"], [true, "192.0.2.10"]]) {
+  await poll(ok({
+    ...snapshot([running("cam/a"), running("cam/b")]),
+    webrtc_base_url: "http://192.0.2.10:8889", webrtc_base_url_configured: configured,
+  }));
+  assert.equal(new URL(cardB.querySelector(".preview-frame").getAttribute("src")).host, `${host}:8889`);
+}
 
 // Ausblenden entfernt nur die Karte; kehrt der Stream zurück, entsteht eine neue.
 await poll(ok(snapshot([running("cam/a")])));

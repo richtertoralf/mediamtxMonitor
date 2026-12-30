@@ -59,13 +59,18 @@ Monitors.
 
 `api_base_url` in `collector.yaml` ist die Control-API-Basis für den
 Collector. `webrtc_base_url` ist die vom **Browser** erreichbare HTTP(S)-Basis
-für die Vorschau und ein optionaler Override. Ist der Wert leer, leitet die
-Monitor-API die Basis beim Start einmalig ab: Host aus der primären Adresse
-des Monitor-Hosts, Port und Verschlüsselung aus dem WebRTC-Listener, den
-MediaMTX über `/v3/config/global/get` meldet. Eine Bind-Adresse wie `:8889`,
-`0.0.0.0:8889` oder `[::]:8889` liefert dabei nur den Port, nie den
-Browser-Host. Die wirksame Basis steht beim Start im Log
-(`journalctl -u mediamtx-api`). Ein gesetzter, syntaktisch ungültiger Wert
+für die Vorschau und ein optionaler Override. Ist der Wert leer, verwendet
+jeder Browser den Host, über den er das Dashboard geöffnet hat, mit Port und
+Verschlüsselung des WebRTC-Listeners, den MediaMTX über
+`/v3/config/global/get` meldet. So passt die Adresse auf einem Rechner mit
+mehreren Netzen für jeden Betrachter. Eine Bind-Adresse wie `:8889`,
+`0.0.0.0:8889` oder `[::]:8889` liefert dabei nur den Port, nie den Host.
+Wurde das Dashboard über `localhost` geöffnet, gilt stattdessen die primäre
+Adresse des Monitor-Hosts. Die Monitor-API liest den Listener beim Start;
+antwortet MediaMTX dann noch nicht, holt sie das nach. Eingestellte oder
+abgeleitete Basis stehen im Log (`journalctl -u mediamtx-api`), die für
+Browser geltende zeigt `mediamtx-monitor --status`. Ein gesetzter Wert gilt
+für alle Betrachter unverändert; ein syntaktisch ungültiger
 verhindert den Dienststart; es gibt keinen stillen Rückfall auf die Ableitung.
 Ein expliziter Wert ist nötig bei Reverse Proxy, TLS, abweichenden Ports oder
 einer entfernten MediaMTX-Instanz.
@@ -75,8 +80,10 @@ auf allen Schnittstellen (Port 8889). `--mediamtx-api-port` und
 `--mediamtx-webrtc-port` ändern beide Einstellungen und die
 Monitor-Konfiguration gemeinsam. Die Browser-Adresse bildet der Installer aus
 der ersten Host-IP; `--mediamtx-webrtc-url` setzt sie ausdrücklich, etwa bei
-einem vorhandenen Proxy. TLS-Zertifikate, Proxy oder API-Authentifizierung
-richtet der Installer nicht ein.
+einem vorhandenen Proxy. Hat der Rechner mehrere Adressen, ist die erste nicht
+unbedingt die, die Betrachter erreichen: dann `--mediamtx-webrtc-url` angeben
+oder `webrtc_base_url` nach der Installation leeren. TLS-Zertifikate, Proxy
+oder API-Authentifizierung richtet der Installer nicht ein.
 
 **Reuse** verlangt die browserseitige WebRTC-URL ausdrücklich; die API-URL kann
 ebenfalls vorgegeben werden:
@@ -108,6 +115,59 @@ HTTPS-URLs benötigen vertrauenswürdige Zertifikate; die TLS-Prüfung wird nich
 umgangen. Ob der Browser die Vorschau tatsächlich erreicht (Firewall, NAT,
 ICE), ist betrieblich zu prüfen. Die Diagnoseskripte unter `cli-tools/` lesen
 die API-Adresse aus `MEDIAMTX_API_URL` (Standard `http://localhost:9997`).
+
+### Voraussetzungen der Vorschau
+
+Die Vorschau läuft nicht über die Monitor-API: Der Browser verbindet sich
+selbst mit MediaMTX. Dass das Dashboard Streams und Messwerte zeigt, sagt
+deshalb nichts über die Vorschau. Sie braucht:
+
+| Voraussetzung | Wo |
+|---|---|
+| WebRTC-Listener vom Browser erreichbar, Standard TCP 8889 (Seite und Verbindungsaufbau) | Netzwerk, `webrtcAddress` |
+| Medienport vom Browser erreichbar, Standard UDP 8189 (Bild) | Netzwerk, `webrtcLocalUDPAddress` |
+| MediaMTX nennt dem Browser eine erreichbare Adresse für das Bild: alle Adressen seiner Schnittstellen (Standard) und die zusätzlich eingetragenen, etwa die öffentliche hinter NAT | `webrtcIPsFromInterfaces`, `webrtcAdditionalHosts` |
+| `webrtc: true` und die Regel aus `config/monitor-preview-path.yml` unter `paths:` | `mediamtx.yml` |
+| RTSP lokal, unverschlüsselt und über TCP: Der Transcoder liest den Stream und sendet die Vorschau über `127.0.0.1` | `rtsp`, `rtspEncryption`, `rtspTransports` |
+| `ffmpeg` mit `libx264` auf dem MediaMTX-Rechner | Systempaket |
+| Zugriffsrechte ohne Anmeldung (nächster Absatz) | `authInternalUsers` |
+
+Die Vorgabe von MediaMTX erlaubt Lesen und Senden allen. Wer das einschränkt,
+muss der Vorschau drei Zugriffe ohne Anmeldung lassen: Betrachter **lesen**
+`__preview__/<Stream>`, der Transcoder **liest** den Stream und **sendet** auf
+`__preview__/<Stream>`, beides von `127.0.0.1`. Beispiel mit einem
+Beispielnetz für die Betrachter, zusätzlich zu den Einträgen für Kameras:
+
+```yaml
+authInternalUsers:
+  - user: any
+    ips: ["127.0.0.1", "::1"]
+    permissions:
+      - action: api
+      - action: read
+      - action: publish
+  - user: any
+    ips: ["192.0.2.0/24"]
+    permissions:
+      - action: read
+        path: "~^__preview__/"
+```
+
+Der Monitor ändert die `mediamtx.yml` nicht; Einträge und ein Neuladen sind
+Sache des Betreibers. Geeignete Wege durch das Netz:
+
+| Betrachter | Netzwerk | `webrtc_base_url` |
+|---|---|---|
+| im selben LAN | TCP 8080, TCP 8889, UDP 8189 | leer |
+| über ein VPN | dieselben Ports nur auf der VPN-Schnittstelle | leer |
+| aus dem Internet | besser über VPN oder Reverse Proxy; die Monitor-Oberfläche hat keine Anmeldung | leer oder Proxy-Adresse |
+| über einen Reverse Proxy mit HTTPS | Proxy vor TCP 8080 und TCP 8889; das Bild geht am Proxy vorbei über UDP 8189 | HTTPS-Adresse des Proxys vor TCP 8889 |
+| über einen SSH-Tunnel oder ohne UDP | in MediaMTX `webrtcLocalTCPAddress: :8189` setzen; TCP 8080, 8889 und 8189 weiterleiten, 8189 auf denselben lokalen Port | `http://localhost:8889`, gilt dann für alle |
+
+Bei einem HTTPS-Dashboard blockiert der Browser eine Vorschau über HTTP. Ohne
+offene Ports bleibt nur die Vorschau aus; alle übrigen Funktionen des
+Monitors brauchen sie nicht. Meldungen und Abhilfe:
+[Vorschaufehler](TROUBLESHOOTING.md#vorschaufehler).
 
 ## Komponenten, Dienste und Ports
 
@@ -143,7 +203,8 @@ Aufzeichnungen, Logs, Hooks und weitere verwendete Dateien vergeben.
 | 8554 | RTSP |
 | 1935 | RTMP |
 | 8888 | HLS |
-| 8889 | WebRTC und Monitor-Vorschau |
+| 8889/TCP | WebRTC und Monitor-Vorschau: Seite und Verbindungsaufbau |
+| 8189/UDP | WebRTC und Monitor-Vorschau: Bild |
 | 8890 | SRT |
 | 9997 | MediaMTX-Control-API |
 | 8080/TCP | Dashboard und Monitor-API; HTTP ohne Authentifizierung, nicht ungeschützt öffentlich freigeben |
@@ -257,8 +318,10 @@ mediamtx-monitor --status
 ist das Dashboard erreichbar? Es zeigt Monitor-Version und Hostname, die
 lokale Dashboard-URL samt Erreichbarkeit, mögliche Netzwerk-URLs aus den
 eigenen IPv4-Adressen und `listen_port`, den Zustand der drei Dienste,
-Adresse, Erreichbarkeit und Version der MediaMTX-API, Adresse und
-Erreichbarkeit von Redis sowie das Alter der letzten Stream- und Systemdaten.
+Adresse, Erreichbarkeit und Version der MediaMTX-API, die für Browser geltende
+Adresse der Vorschau und ob WebRTC und Vorschauregel vorhanden sind, Adresse
+und Erreichbarkeit von Redis sowie das Alter der letzten Stream- und
+Systemdaten.
 Netzwerk-URLs sind nur mögliche Zugänge; ob sie von außen erreichbar sind,
 prüft der Befehl nicht. `0.0.0.0` erscheint nie als Browser-Ziel. Nicht
 ermittelbare Werte heißen „unbekannt“ beziehungsweise „nicht prüfbar“.
@@ -304,7 +367,7 @@ nicht enthält.
 | Schlüssel | Bedeutung | Zulässige Werte | Standard | Vorlage |
 |---|---|---|---|---|
 | `api_base_url` | Control-API von MediaMTX für Collector und Monitor-API | Zeichenkette; der Installer verlangt eine HTTP(S)-URL ohne Zugangsdaten, Query und Fragment | `http://localhost:9997` | setzt der Installer |
-| `webrtc_base_url` | vom Browser erreichbare Basis der Vorschau | leer oder `http://`/`https://` mit Host, ohne Zugangsdaten, Query und Fragment | leer: beim Start abgeleitet ([MediaMTX-Endpoints](#mediamtx-endpoints)) | setzt der Installer |
+| `webrtc_base_url` | vom Browser erreichbare Basis der Vorschau | leer oder `http://`/`https://` mit Host, ohne Zugangsdaten, Query und Fragment | leer: Host des Dashboards im Browser ([MediaMTX-Endpoints](#mediamtx-endpoints)) | setzt der Installer |
 | `redis.host`, `redis.port` | Redis-Server | Zeichenkette; Port 1–65535 | `localhost`, `6379` | |
 | `redis.namespace` | Anwendungs-Namespace | nicht leer | `mediamtx-monitor:` | |
 | `redis.key` | Name des Stream-Snapshots | Zeichenkette | `streams:latest` | |

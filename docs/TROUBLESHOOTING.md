@@ -213,32 +213,45 @@ zeigt, was MediaMTX meldet. Den Grund nennt das MediaMTX-Journal
 ## Vorschaufehler
 
 Eine Vorschau startet nur, wenn auf der Streamkarte „Vorschau anzeigen“
-angehakt ist; standardmäßig ist sie aus, und das Öffnen des Dashboards startet
-keinen Transcoder. Die Vorschau verwendet `webrtc_base_url`, andernfalls die
-beim Start aus MediaMTX abgeleitete Basis; der Dienst protokolliert den
-effektiven Wert. Beim Anhaken erzeugt MediaMTX den Pfad `__preview__/<stream>`
-und startet FFmpeg on demand; mehrere Betrachter desselben Streams teilen sich
-diesen Transcoder. Abwählen oder Schließen des Tabs beendet die eigene
-WebRTC-Session; ohne verbleibende Leser beendet MediaMTX den Transcoder nach
-`runOnDemandCloseAfter` (20 s). „Vorschau-Transcoder“ in der Systemanzeige
-zählt die aktiven `__preview__`-Pfade. Prüfen:
+angehakt ist; das Öffnen des Dashboards startet keinen Transcoder. Beim
+Anhaken erzeugt MediaMTX den Pfad `__preview__/<stream>` und startet FFmpeg;
+mehrere Betrachter desselben Streams teilen sich diesen Transcoder. Ohne Leser
+beendet MediaMTX ihn nach `runOnDemandCloseAfter` (20 s). „Vorschau-Transcoder“
+in der Systemanzeige zählt die aktiven `__preview__`-Pfade. Was die Vorschau
+braucht, steht unter
+[Voraussetzungen der Vorschau](INSTALLATION.md#voraussetzungen-der-vorschau).
+
+Die Meldung in der Vorschaufläche nennt die Stelle, an der es hakt. Meldungen
+auf Deutsch stammen vom Monitor, englische von MediaMTX:
+
+| Meldung | Ursache | Abhilfe |
+|---|---|---|
+| „Dieser Browser erreicht MediaMTX nicht unter …“, 0 Transcoder | Adresse falsch oder TCP 8889 gesperrt; MediaMTX hat keine Anfrage erhalten | Die Meldung nennt, ob MediaMTX unter dem Host des Dashboards antwortet: dann `webrtc_base_url` leeren, sonst den Port für diesen Weg freigeben |
+| „Der Browser blockiert die Vorschau“ | Dashboard über HTTPS, Vorschau über HTTP | `webrtc_base_url` auf eine HTTPS-Adresse setzen |
+| „Keine Vorschau-Adresse“ | WebRTC abgeschaltet oder MediaMTX nicht erreichbar | `mediamtx-monitor --status` |
+| „MediaMTX verlangt für die Vorschau eine Anmeldung“, `authentication error` | Betrachter dürfen `__preview__/…` nicht lesen | Leserecht in `authInternalUsers` ergänzen |
+| `stream not found` | Vorschauregel fehlt in der `mediamtx.yml` | Regel aus `config/monitor-preview-path.yml` unter `paths:` einfügen |
+| `source of path '__preview__/…' has timed out` nach etwa 15 s | FFmpeg fehlt, scheitert oder darf lokal nicht lesen oder senden | Log von MediaMTX: `401 Unauthorized` bedeutet fehlendes Recht für `127.0.0.1` |
+| `peer connection closed` nach etwa 15 s, sonst schwarz, Transcoder läuft | Das Bild kommt nicht durch: UDP 8189 gesperrt oder keine erreichbare Adresse | Port freigeben, hinter NAT `webrtcAdditionalHosts` setzen; ohne UDP `webrtcLocalTCPAddress` |
+
+Auf dem Server prüfen:
 
 ```bash
-sudo ss -lntup | grep ':8889'
-command -v ffmpeg
+mediamtx-monitor --status      # Adresse der Vorschau, WebRTC, Vorschauregel
+sudo ss -lntup | grep -E ':(8889|8189) '
 ffmpeg -hide_banner -encoders 2>/dev/null | grep libx264
 sudo journalctl -u mediamtx -n 100 --no-pager
 ```
 
-Der Originalstream muss per lokalem RTSP erreichbar sein. Firewall-, NAT- oder
-ICE-Probleme können die Browser-Vorschau verhindern, obwohl die Control API läuft.
+Vom Rechner des Betrachters aus zeigt `curl`, ob der Verbindungsaufbau
+möglich wäre, ohne einen Transcoder zu starten (`200` erreichbar, `401`
+Anmeldung nötig, keine Antwort: Adresse oder Firewall):
 
-Die Weboberfläche verwendet die effektive Preview-Basis und hängt
-`/__preview__/<Stream>` an. Die URL muss vom Browser erreichbar sein und bei
-einem HTTPS-Dashboard Mixed-Content-Regeln berücksichtigen. Meldet der Start
-keine Preview-Basis, ist MediaMTX nicht erreichbar oder WebRTC dort abgeschaltet;
-dann `webrtc_base_url` setzen ([MediaMTX-Endpoints](INSTALLATION.md#mediamtx-endpoints)).
-Ein API-Verbindungsfehler beweist nicht `api: false`.
+```bash
+curl -m 5 -o /dev/null -w '%{http_code}\n' http://<Host>:8889/__preview__/<Stream>/
+```
+
+Den UDP-Port prüft das nicht; ein gesperrter zeigt sich erst im Browser.
 
 ## CPU-Anzeige und Hinweise
 

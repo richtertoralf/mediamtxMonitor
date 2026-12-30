@@ -6,9 +6,9 @@ api_server:
 
 api_base_url: "http://localhost:9997"
 # Optional override of the browser-reachable HTTP(S) preview base.
-# Empty derives it at startup from the host address and the WebRTC listener
-# MediaMTX reports; set it explicitly for a reverse proxy, TLS, or a remote
-# MediaMTX instance.
+# Empty: each browser uses the host it opened the dashboard with and the port
+# of the WebRTC listener MediaMTX reports. Set it explicitly for a reverse
+# proxy, TLS, or a remote MediaMTX instance.
 webrtc_base_url: ""
 
 redis:

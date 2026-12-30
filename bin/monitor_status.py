@@ -30,23 +30,27 @@ import time
 from typing import Any, Callable, List, Optional
 
 try:
+    from . import check_reuse_config
     from .config_check import INVALID_CONFIG_EXIT, check_config, mask
     from .mediamtx_client import MediaMTXClient, MediaMTXError
     from .mediamtx_model import is_supported_version
     from .monitoring_config import (
         DEFAULT_CONFIG_PATH,
         load_monitoring_config,
+        preview_port_from_bind_address,
         resolve_monitoring_config,
     )
     from .redis_keys import stream_snapshot_freshness_key
     from .redis_store import NamespacedRedis, RedisStore
 except ImportError:
+    import check_reuse_config
     from config_check import INVALID_CONFIG_EXIT, check_config, mask
     from mediamtx_client import MediaMTXClient, MediaMTXError
     from mediamtx_model import is_supported_version
     from monitoring_config import (
         DEFAULT_CONFIG_PATH,
         load_monitoring_config,
+        preview_port_from_bind_address,
         resolve_monitoring_config,
     )
     from redis_keys import stream_snapshot_freshness_key
@@ -155,6 +159,35 @@ def mediamtx_version(api_base_url: str) -> Optional[str]:
     return info.get("version") if isinstance(info, dict) else None
 
 
+@dataclass
+class PreviewFacts:
+    """What MediaMTX offers for the browser preview, without any credentials."""
+
+    port: str = ""
+    encrypted: bool = False
+    media: str = ""
+    problem: Optional[str] = None
+
+
+def preview_facts(api_base_url: str) -> PreviewFacts:
+    """Read the WebRTC listeners and the preview rule from the Control API."""
+    facts = PreviewFacts()
+    try:
+        settings = check_reuse_config.read_config(api_base_url, "/v3/config/global/get")
+        facts.port = preview_port_from_bind_address(settings.get("webrtcAddress"))
+        facts.encrypted = settings.get("webrtcEncryption") is True
+        facts.media = " und ".join(
+            f"{protocol} {port}" for protocol, port in (
+                ("UDP", preview_port_from_bind_address(settings.get("webrtcLocalUDPAddress"))),
+                ("TCP", preview_port_from_bind_address(settings.get("webrtcLocalTCPAddress"))),
+            ) if port
+        )
+        check_reuse_config.check_config(api_base_url)
+    except ValueError as exc:
+        facts.problem = str(exc)
+    return facts
+
+
 def redis_client(host: str, port: int) -> Any:
     import redis
 
@@ -174,6 +207,7 @@ class Probes:
     addresses: Callable[[], List[str]] = local_ipv4_addresses
     http_reachable: Callable[[str], bool] = http_reachable
     mediamtx_version: Callable[[str], Optional[str]] = mediamtx_version
+    preview_facts: Callable[[str], PreviewFacts] = preview_facts
     redis_client: Callable[[str, int], Any] = redis_client
     hostname: Callable[[], str] = socket.gethostname
     version: Callable[[], Optional[str]] = read_version
@@ -203,6 +237,18 @@ def dashboard_urls(host: str, port: int, addresses: List[str]) -> tuple[List[str
     if _is_loopback(host):
         return [_url(host, port)], []
     return [], [_url(host, port)]
+
+
+def preview_line(configured: str, facts: PreviewFacts) -> str:
+    """Name the address a browser uses for the preview and the media listener."""
+    if facts.problem:
+        return "nicht bereit (siehe Hinweis)"
+    if configured:
+        address = f"{configured}  (eingestellt)"
+    else:
+        scheme = "https" if facts.encrypted else "http"
+        address = f"Host des Dashboards im Browser, TCP {facts.port} ({scheme})"
+    return address + (f", Bild über {facts.media}" if facts.media else "")
 
 
 def _age(timestamp: Any, now: float) -> Optional[float]:
@@ -303,8 +349,13 @@ def build_status(path: Path, probes: Probes | None = None) -> Report:
         lines.append(f"MediaMTX-API  {api_url}  erreichbar, {shown}")
         if mtx_version and not is_supported_version(mtx_version):
             hints.append(f"MediaMTX v{mtx_version} wird nicht unterstützt; erforderlich ist v1.21.0 oder neuer.")
+        facts = probes.preview_facts(config["api_base_url"])
+        lines.append(f"Vorschau      {preview_line(config['webrtc_base_url'], facts)}")
+        if facts.problem:
+            hints.append(f"Vorschau: {facts.problem}")
     except MediaMTXError as exc:
         lines.append(f"MediaMTX-API  {api_url}  nicht erreichbar")
+        lines.append("Vorschau      nicht prüfbar")
         hints.append(f"MediaMTX-API nicht erreichbar: {type(exc).__name__}")
 
     redis_cfg = config["redis"]
