@@ -18,6 +18,7 @@
 
 import {fetchStreamsFromApi} from "./api.js";
 import {dataAgeStatusClass} from "./format-utils.js";
+import {effectivePreviewBase} from "./preview.js";
 import {
   isStreamActive,
   recordSnapshotTelemetry,
@@ -92,6 +93,8 @@ function renderResult(result) {
   renderTallyBar(streams, !stale);
   renderSystemInfo(result.systeminfo || {}, result.preview_path_count);
 
+  const previewBase = effectivePreviewBase(result);
+  const previewConfigured = result.webrtc_base_url_configured !== false;
   const seen = new Set();
   for (const stream of activeStreams) {
     seen.add(stream.name);
@@ -99,9 +102,9 @@ function renderResult(result) {
     inactiveSince.delete(stream.name);
     const card = streamCards.get(stream.name);
     if (card) {
-      updateStreamCard(card, stream, result.webrtc_base_url);
+      updateStreamCard(card, stream, previewBase, {previewConfigured});
     } else {
-      const newCard = renderStreamCard(stream, result.webrtc_base_url);
+      const newCard = renderStreamCard(stream, previewBase, {previewConfigured});
       newCard.dataset.stream = stream.name;
       container.appendChild(newCard);
       streamCards.set(stream.name, newCard);
@@ -124,7 +127,7 @@ function renderResult(result) {
       }
     }
     const current = byName.get(name) || {name, available: false, online: false};
-    updateStreamCard(card, current, result.webrtc_base_url, {lostSince: lostSince.get(name)});
+    updateStreamCard(card, current, previewBase, {previewConfigured, lostSince: lostSince.get(name)});
   }
 
   showStaleState(stale);

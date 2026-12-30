@@ -165,6 +165,7 @@ class FakeCard {
     this.iframe = new FakeIframe();
     this.toggle = new FakeToggle();
     this.paused = {hidden: true, textContent: ""};
+    this.fault = {hidden: true, textContent: ""};
     this.innerHTML = "";
     this.panels = new Map(
       [".stream-header", ".stream-left", ".stream-center", ".media-summary", ".stream-right"]
@@ -176,12 +177,14 @@ class FakeCard {
     if (selector === ".preview-frame") return this.iframe;
     if (selector === ".preview-toggle") return this.toggle;
     if (selector === ".preview-paused") return this.paused;
+    if (selector === ".preview-fault") return this.fault;
     return this.panels.get(selector) || null;
   }
 }
 
 globalThis.document = {createElement: () => new FakeCard()};
 globalThis.window = {location: {hostname: "monitor.example"}};
+globalThis.fetch = async () => ({status: 200}); // Adressprüfung der Vorschau
 
 const noReaderCard = renderStreamCard({
   name: "camera/main",

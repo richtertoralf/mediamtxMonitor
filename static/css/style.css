@@ -495,6 +495,25 @@ body {
   display: none;
 }
 
+/* Vorschau nicht möglich: Ursache und Abhilfe statt eines leeren Rahmens */
+.preview-fault {
+  width: 100%;
+  max-width: 520px;
+  margin: 6px auto 0;
+  padding: 10px 12px;
+  color: var(--text-main);
+  background: var(--rp-panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--rp-radius);
+  font-size: var(--rp-size-sm);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.preview-fault[hidden] {
+  display: none;
+}
+
 .stream-flow {
   display: grid;
   grid-template-columns: minmax(220px, 0.95fr) minmax(280px, 1.15fr) minmax(260px, 1.2fr);

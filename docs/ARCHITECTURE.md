@@ -342,7 +342,8 @@ andere lesende Anwendungen:
 |---|---|
 | `streams` | normalisierter Stream-Snapshot (wie `streams:latest`); leer, wenn kein lesbarer Snapshot vorliegt |
 | `collected_at` | Unix-Zeitpunkt des letzten erfolgreichen Collector-Snapshots oder `null` |
-| `webrtc_base_url` | wirksame, vom Browser erreichbare Basis der Vorschau oder `null` ([MediaMTX-Endpoints](INSTALLATION.md#mediamtx-endpoints)) |
+| `webrtc_base_url` | Basis der Vorschau: der eingestellte Wert, sonst aus dem WebRTC-Listener von MediaMTX mit der primären Adresse des Monitor-Hosts gebildet; leer, solange keine bekannt ist ([MediaMTX-Endpoints](INSTALLATION.md#mediamtx-endpoints)) |
+| `webrtc_base_url_configured` | `true`: eingestellter Wert, gilt unverändert; `false`: gebildeter Wert, ein Browser ersetzt den Host durch den, über den er die Monitor-API erreicht |
 | `snapshot_refresh_ms` | konfiguriertes Aktualisierungsintervall für Snapshot-Daten |
 | `streamlist_refresh_ms` | konfiguriertes Pollingintervall der Streamliste im Browser |
 | `inactive_card_timeout_seconds` | konfigurierte Zeit in Sekunden, nach der das Dashboard die Karte eines nicht mehr laufenden Streams ausblendet; `0` = nie |
@@ -420,7 +421,12 @@ einen Ausfall (etwa „KEIN STREAM“) oder einen Fehler.
 
 Die Vorschau ist ein eigener Weg aus Dashboard, MediaMTX und FFmpeg. Sie
 startet nur, wenn auf einer Streamkarte „Vorschau anzeigen“ angehakt ist. Der
-Browser öffnet dann `<webrtc_base_url>/__preview__/<pfad>`; MediaMTX startet
+Browser öffnet dann `<Basis>/__preview__/<pfad>`; die Basis ist
+`webrtc_base_url` oder, ohne eingestellten Wert, der Host des Dashboards
+(`static/js/preview.js`). Daneben fragt er einmal die Wiedergabeseite ab, was
+keinen Transcoder startet: Antwortet sie nicht, zeigt die Karte Ursache und
+Abhilfe statt des Rahmens und prüft alle 15 Sekunden erneut. Fehler nach dem
+Laden der Seite meldet MediaMTX selbst im Rahmen. MediaMTX startet
 über die Vorschauregel (`config/monitor-preview-path.yml`, `runOnDemand`)
 einen FFmpeg-Transcoder, den sich alle Betrachter eines Pfades teilen, und
 beendet ihn nach `runOnDemandCloseAfter`, wenn kein Leser mehr übrig ist. Der

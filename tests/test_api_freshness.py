@@ -144,6 +144,45 @@ class ApiFreshnessTests(unittest.TestCase):
             })
         self.assertEqual(resolved, "")
 
+    def test_missing_preview_base_is_derived_once_mediamtx_answers(self):
+        """MediaMTX may start after the monitor; the preview must recover (#107)."""
+        self.api.snapshot_store = RedisStore(FakeRedis({}))
+        answers = [self.api.MediaMTXError("keine Verbindung"), "http://192.0.2.10:8889"]
+        asked = []
+
+        def derive(api_base_url):
+            asked.append(api_base_url)
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        def base_at(now):
+            with mock.patch.object(self.api.time, "monotonic", lambda: now):
+                return json.loads(self.api.get_streams().body)["webrtc_base_url"]
+
+        with mock.patch.object(self.api, "derive_preview_base_url", derive), \
+                mock.patch.object(self.api, "preview_base_url", ""), \
+                mock.patch.object(self.api, "preview_retry_at", 100.0), \
+                mock.patch.dict(self.api.config, {"webrtc_base_url": ""}):
+            self.assertEqual(base_at(99.0), "")
+            self.assertEqual(asked, [])
+            self.assertEqual(base_at(100.0), "")
+            self.assertEqual(base_at(110.0), "")
+            self.assertEqual(len(asked), 1, "höchstens eine Abfrage je Frist")
+            self.assertEqual(base_at(130.0), "http://192.0.2.10:8889")
+            self.assertEqual(base_at(500.0), "http://192.0.2.10:8889")
+            self.assertEqual(len(asked), 2)
+
+    def test_api_tells_whether_the_preview_base_is_configured(self):
+        self.api.snapshot_store = RedisStore(FakeRedis({}))
+        for configured in ("https://preview.example:9443", ""):
+            with self.subTest(configured=configured), \
+                    mock.patch.object(self.api, "preview_base_url", "http://192.0.2.10:8889"), \
+                    mock.patch.dict(self.api.config, {"webrtc_base_url": configured}):
+                payload = json.loads(self.api.get_streams().body)
+                self.assertIs(payload["webrtc_base_url_configured"], bool(configured))
+
     def test_api_exposes_mediamtx_version_without_streams(self):
         values = {
             self.api.REDIS_KEY: json.dumps([]),

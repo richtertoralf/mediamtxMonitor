@@ -12,6 +12,7 @@ monitoring snapshots.
 from contextlib import asynccontextmanager
 import logging
 from pathlib import Path
+import time
 
 import redis
 from fastapi import FastAPI
@@ -60,7 +61,9 @@ REDIS_PORT = redis_cfg["port"]
 REDIS_KEY = redis_cfg["key"]
 SYSTEM_REDIS_KEY = config["system_monitor"]["redis_key"]
 VERSION_PATH = Path(__file__).resolve().parents[1] / "VERSION"
+PREVIEW_RETRY_SECONDS = 30.0
 preview_base_url = config["webrtc_base_url"]
+preview_retry_at = 0.0
 monitor_version = None
 r = None
 snapshot_store = None
@@ -111,6 +114,23 @@ def resolve_preview_base_url(config: dict) -> str:
     return ""
 
 
+def retry_preview_base_url(now: float) -> None:
+    """Derive a missing preview base later, e.g. when MediaMTX started last."""
+    global preview_base_url, preview_retry_at
+    if preview_base_url or config["webrtc_base_url"] or now < preview_retry_at:
+        return
+    # Set first: parallel requests must not all wait for MediaMTX.
+    preview_retry_at = now + PREVIEW_RETRY_SECONDS
+    try:
+        derived = derive_preview_base_url(config["api_base_url"])
+    except MediaMTXError as exc:
+        logging.debug("Preview-Basis weiterhin nicht ableitbar: %s", exc)
+        return
+    if derived:
+        preview_base_url = derived
+        logging.info("Preview-Basis (aus MediaMTX abgeleitet): %s", derived)
+
+
 def load_monitor_version(path: Path = VERSION_PATH) -> str | None:
     """Return the version file content without surrounding whitespace."""
     try:
@@ -122,7 +142,8 @@ def load_monitor_version(path: Path = VERSION_PATH) -> str | None:
 def initialize_runtime(config_path: Path | str = DEFAULT_CONFIG_PATH) -> None:
     """Configure logging and initialize the API snapshot store."""
     global config, redis_cfg, REDIS_HOST, REDIS_PORT, REDIS_KEY
-    global SYSTEM_REDIS_KEY, monitor_version, preview_base_url, r, snapshot_store
+    global SYSTEM_REDIS_KEY, monitor_version, preview_base_url, preview_retry_at
+    global r, snapshot_store
 
     config = load_runtime_config(config_path)
     redis_cfg = config["redis"]
@@ -138,6 +159,7 @@ def initialize_runtime(config_path: Path | str = DEFAULT_CONFIG_PATH) -> None:
         format="%(asctime)s [%(levelname)s] %(message)s",
     )
     preview_base_url = resolve_preview_base_url(config)
+    preview_retry_at = time.monotonic() + PREVIEW_RETRY_SECONDS
     monitor_version = load_monitor_version()
     if monitor_version is None:
         logging.warning("Monitor version file could not be read: %s", VERSION_PATH)
@@ -221,12 +243,15 @@ def get_streams():
     except SnapshotDecodeError:
         preview_path_count = None
 
+    retry_preview_base_url(time.monotonic())
     frontend_cfg = config["frontend"]
 
     return JSONResponse(content={
         "streams": streams,
         "collected_at": collected_at,
         "webrtc_base_url": preview_base_url,
+        # Without a configured base the browser uses its own dashboard host.
+        "webrtc_base_url_configured": bool(config["webrtc_base_url"]),
         "snapshot_refresh_ms": frontend_cfg["snapshot_refresh_ms"],
         "streamlist_refresh_ms": frontend_cfg["streamlist_refresh_ms"],
         "inactive_card_timeout_seconds": frontend_cfg["inactive_card_timeout_seconds"],
